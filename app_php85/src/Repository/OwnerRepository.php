@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Domain\Owner\OwnerDetail;
+use App\Domain\Owner\OwnerNoteRow;
+use App\Domain\Owner\OwnerParcelRow;
 use App\Infrastructure\PdoDatabase;
 
 final class OwnerRepository
@@ -13,16 +16,20 @@ final class OwnerRepository
     ) {
     }
 
-    /** @return array<int, int> owner_id => count */
+    /**
+     * @param list<int> $ownerIds
+     * @return array<int, int>
+     */
     public function parcelCountsForOwners(array $ownerIds): array
     {
         if ($ownerIds === []) {
             return [];
         }
 
-        $ids = implode(',', array_map('intval', $ownerIds));
-        $rows = $this->db->queryResult(
-            'SELECT owner_id, COUNT(*) AS cnt FROM ownerships WHERE owner_id IN (' . $ids . ') GROUP BY owner_id'
+        $in = PdoDatabase::whereIn('owner_id', $ownerIds, 'oid');
+        $rows = $this->db->fetchAll(
+            'SELECT owner_id, COUNT(*) AS cnt FROM ownerships WHERE ' . $in['sql'] . ' GROUP BY owner_id',
+            $in['params'],
         );
 
         $map = [];
@@ -34,6 +41,7 @@ final class OwnerRepository
     }
 
     /**
+     * @param list<int> $ownerIds
      * @return array<int, array{cnt: int, area: float}>
      */
     public function parcelsInMunicipalityForOwners(array $ownerIds, string $municipalityPattern): array
@@ -42,18 +50,21 @@ final class OwnerRepository
             return [];
         }
 
-        $ids = implode(',', array_map('intval', $ownerIds));
-        $bind = $this->db->bindParam('mun', '%' . $municipalityPattern . '%');
-        $rows = $this->db->queryResult(
+        $in = PdoDatabase::whereIn('os.owner_id', $ownerIds, 'oid');
+        $params = $in['params'];
+        $params['mun'] = '%' . $municipalityPattern . '%';
+
+        $rows = $this->db->fetchAll(
             'SELECT os.owner_id,
                 COUNT(*) AS cnt,
                 SUM(p.area_m2 * os.share_num / os.share_den) AS area
             FROM ownerships os
             INNER JOIN parcels p ON p.id = os.parcel_id
             INNER JOIN municipalities m ON m.id = p.municipality_id
-            WHERE os.owner_id IN (' . $ids . ')
-              AND m.name LIKE :' . $bind . '
-            GROUP BY os.owner_id'
+            WHERE ' . $in['sql'] . '
+              AND m.name LIKE :mun
+            GROUP BY os.owner_id',
+            $params,
         );
 
         $map = [];
@@ -67,42 +78,51 @@ final class OwnerRepository
         return $map;
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<OwnerParcelRow> */
     public function fetchParcelsForOwner(int $ownerId): array
     {
-        return $this->db->queryResult(
+        $rows = $this->db->fetchAll(
             'SELECT os.id AS ownership_id, os.share_num, os.share_den, os.lv_number,
                 p.id, p.cadastral_area, p.cadastral_code, p.parcel_number, p.area_m2, p.land_type,
                 m.name AS municipality_name
             FROM ownerships os
             LEFT JOIN parcels p ON p.id = os.parcel_id
             LEFT JOIN municipalities m ON m.id = p.municipality_id
-            WHERE os.owner_id = ' . (int) $ownerId . '
-            ORDER BY m.name, p.cadastral_area, p.parcel_number'
+            WHERE os.owner_id = :owner_id
+            ORDER BY m.name, p.cadastral_area, p.parcel_number',
+            ['owner_id' => $ownerId],
         );
+
+        return array_map(OwnerParcelRow::fromRow(...), $rows);
     }
 
-    public function fetchOwnerDetail(int $id): ?array
+    public function fetchOwnerDetail(int $id): ?OwnerDetail
     {
-        return $this->db->queryOneResult(
+        $row = $this->db->fetchOne(
             'SELECT o.*, m.name AS municipality_name, m.code AS municipality_code, m.district, m.region
             FROM owners o
             LEFT JOIN municipalities m ON m.id = o.municipality_id
-            WHERE o.id = ' . (int) $id
+            WHERE o.id = :id',
+            ['id' => $id],
         );
+
+        return $row !== null ? OwnerDetail::fromRow($row) : null;
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<OwnerNoteRow> */
     public function fetchNotes(int $ownerId): array
     {
-        return $this->db->queryResult(
-            'SELECT * FROM owner_notes WHERE owner_id = ' . (int) $ownerId . ' ORDER BY created_at DESC, id DESC'
+        $rows = $this->db->fetchAll(
+            'SELECT * FROM owner_notes WHERE owner_id = :owner_id ORDER BY created_at DESC, id DESC',
+            ['owner_id' => $ownerId],
         );
+
+        return array_map(OwnerNoteRow::fromRow(...), $rows);
     }
 
     public function deleteNote(int $noteId): void
     {
-        $this->db->execute('DELETE FROM owner_notes WHERE id = :id LIMIT 1', ['id' => $noteId]);
+        (void) $this->db->execute('DELETE FROM owner_notes WHERE id = :id LIMIT 1', ['id' => $noteId]);
     }
 
     /** @param array<string, mixed> $data */

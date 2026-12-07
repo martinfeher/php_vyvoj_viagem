@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Infrastructure\PdoDatabase;
+use App\Support\Str;
 
 final class ParcelRepository
 {
@@ -14,7 +15,8 @@ final class ParcelRepository
     }
 
     /**
-     * @return array<int, list<array<string, mixed>>> parcel_id => owners
+     * @param list<int> $parcelIds
+     * @return array<int, list<array<string, mixed>>>
      */
     public function ownersForParcels(array $parcelIds): array
     {
@@ -22,14 +24,15 @@ final class ParcelRepository
             return [];
         }
 
-        $ids = implode(',', array_map('intval', $parcelIds));
-        $rows = $this->db->queryResult(
+        $in = PdoDatabase::whereIn('os.parcel_id', $parcelIds, 'pid');
+        $rows = $this->db->fetchAll(
             'SELECT os.parcel_id, o.id, o.type, o.title, o.first_name, o.last_name,
                 os.share_num, os.share_den, os.lv_number
             FROM ownerships os
             LEFT JOIN owners o ON o.id = os.owner_id
-            WHERE os.parcel_id IN (' . $ids . ')
-            ORDER BY os.parcel_id, o.last_name'
+            WHERE ' . $in['sql'] . '
+            ORDER BY os.parcel_id, o.last_name',
+            $in['params'],
         );
 
         $grouped = [];
@@ -51,7 +54,7 @@ final class ParcelRepository
         }
 
         while ($r = $res->fetchAssoc()) {
-            $out[$r['land_type']] = \App\Support\Str::mbUcFirst((string) $r['land_type']);
+            $out[$r['land_type']] = Str::mbUcFirst((string) $r['land_type']);
         }
 
         return $out;

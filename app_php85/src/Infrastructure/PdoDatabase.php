@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Infrastructure;
 
-use App\Config;
+use App\Config\AppSettings;
 use App\Support\AppLog;
 use PDO;
 use PDOException;
@@ -24,9 +24,14 @@ final class PdoDatabase
 
     public ?string $lastError = null;
 
+    public function __construct(
+        private readonly AppSettings $settings,
+    ) {
+    }
+
     public function connect(): bool
     {
-        $dsn = 'mysql:host=' . Config::dbHost() . ';dbname=' . Config::dbName() . ';charset=utf8mb4';
+        $dsn = 'mysql:host=' . $this->settings->dbHost . ';dbname=' . $this->settings->dbName . ';charset=utf8mb4';
 
         $options = [
             PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_czech_ci, SESSION sql_mode = ''",
@@ -35,7 +40,7 @@ final class PdoDatabase
         ];
 
         try {
-            $this->pdo = new PDO($dsn, Config::dbUser(), Config::dbPass(), $options);
+            $this->pdo = new PDO($dsn, $this->settings->dbUser, $this->settings->dbPassword, $options);
         } catch (PDOException $e) {
             AppLog::write('db_error.log', 'Connect: ' . $e->getMessage());
             $this->connected = false;
@@ -82,6 +87,31 @@ final class PdoDatabase
         return $this->queryLogEntries;
     }
 
+    /**
+     * @param list<int> $ids
+     * @return array{sql: string, params: array<string, int>}
+     */
+    public static function whereIn(string $column, array $ids, string $prefix = 'id'): array
+    {
+        if ($ids === []) {
+            return ['sql' => '0=1', 'params' => []];
+        }
+
+        $params = [];
+        $placeholders = [];
+        foreach (array_values($ids) as $i => $id) {
+            $key = $prefix . '_' . $i;
+            $placeholders[] = ':' . $key;
+            $params[$key] = $id;
+        }
+
+        return [
+            'sql' => $column . ' IN (' . implode(', ', $placeholders) . ')',
+            'params' => $params,
+        ];
+    }
+
+    #[\NoDiscard]
     public function query(string $sql): QueryResult|false
     {
         if ($this->pdo === null) {
@@ -119,6 +149,7 @@ final class PdoDatabase
     /**
      * @param array<string, mixed> $params
      */
+    #[\NoDiscard]
     public function execute(string $sql, array $params = []): QueryResult|false
     {
         if ($this->pdo === null) {
@@ -149,6 +180,52 @@ final class PdoDatabase
         return new QueryResult($stmt, $stmt->rowCount());
     }
 
+    /**
+     * @param array<string, mixed> $params
+     * @return list<array<string, mixed>>
+     */
+    public function fetchAll(string $sql, array $params = []): array
+    {
+        $res = $this->execute($sql, $params);
+        if ($res === false) {
+            return [];
+        }
+
+        return $res->fetchAll();
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    /**
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>|null
+     */
+    public function fetchOne(string $sql, array $params = []): ?array
+    {
+        $res = $this->execute($sql, $params);
+        if ($res === false) {
+            return null;
+        }
+
+        $r = $res->fetchAssoc();
+
+        return $r !== false ? $r : null;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     */
+    public function fetchValue(string $sql, array $params = []): mixed
+    {
+        $r = $this->fetchOne($sql, $params);
+        if ($r === null) {
+            return null;
+        }
+
+        return reset($r);
+    }
+
     /** @return list<array<string, mixed>> */
     public function queryResult(string $sql): array
     {
@@ -157,14 +234,10 @@ final class PdoDatabase
             return [];
         }
 
-        $result = [];
-        while ($r = $res->fetchAssoc()) {
-            $result[] = $r;
-        }
-
-        return $result;
+        return $res->fetchAll();
     }
 
+    /** @return array<string, mixed>|null */
     public function queryOneResult(string $sql): ?array
     {
         $res = $this->query($sql);
@@ -173,6 +246,7 @@ final class PdoDatabase
         }
 
         $r = $res->fetchAssoc();
+
         return $r !== false ? $r : null;
     }
 
@@ -186,58 +260,13 @@ final class PdoDatabase
         return reset($r);
     }
 
-    public function escapeForLegacyFilter(string $val): string
-    {
-        return addslashes($val);
-    }
-
+    /** @return array<string, mixed>|null */
     public function getById(int|string $id, string $table, string $idName = 'id'): ?array
     {
-        $bind = $this->bindParam($idName, (int) $id);
-        return $this->queryOneResult('SELECT * FROM ' . $table . ' WHERE ' . $idName . ' = :' . $bind . ' LIMIT 1');
-    }
-
-    /** @param list<string> $where */
-  public function getWhere(array $where, bool $showWhere = true, string $operator = 'and'): string
-    {
-        if ($where === []) {
-            return '';
-        }
-
-        $exit = $showWhere ? ' WHERE' : ' AND';
-        $operators = ['<>', '!=', '>=', '<=', '=', '<', '>'];
-
-        $i = 1;
-        foreach ($where as $val) {
-            $valOperator = '';
-            foreach ($operators as $op) {
-                if (str_contains($val, $op)) {
-                    $valOperator = $op;
-                    break;
-                }
-            }
-
-            if ($valOperator !== '' && !str_contains($val, '(') && stripos($val, ' like ') === false) {
-                $valarr = explode($valOperator, $val, 2);
-                $valId = trim($valarr[0]);
-                $valVal = trim($valarr[1]);
-
-                if (str_starts_with($valVal, "'")) {
-                    $valVal = str_replace("'", '', $valVal);
-                }
-
-                $bind = $this->bindParam(str_replace('.', '_', $valId), $valVal);
-                $val = $valId . ' ' . $valOperator . ' :' . $bind;
-            }
-
-            if ($i !== 1) {
-                $exit .= ' ' . $operator;
-            }
-            $exit .= ' ' . $val;
-            $i++;
-        }
-
-        return $exit;
+        return $this->fetchOne(
+            'SELECT * FROM `' . $table . '` WHERE `' . $idName . '` = :id LIMIT 1',
+            ['id' => (int) $id],
+        );
     }
 
     /** @param array<string, mixed> $data */
@@ -252,7 +281,7 @@ final class PdoDatabase
         }
 
         $res = $this->query(
-            'INSERT INTO ' . $table . ' (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $values) . ')'
+            'INSERT INTO `' . $table . '` (' . implode(', ', $cols) . ') VALUES (' . implode(', ', $values) . ')'
         );
         if ($res === false || $this->pdo === null) {
             return false;
@@ -275,7 +304,7 @@ final class PdoDatabase
         $bind = $this->bindParam($idName, $data[$idName]);
 
         return $this->query(
-            'UPDATE ' . $table . ' SET ' . implode(', ', $set) . ' WHERE `' . $idName . '` = :' . $bind
+            'UPDATE `' . $table . '` SET ' . implode(', ', $set) . ' WHERE `' . $idName . '` = :' . $bind
         );
     }
 
@@ -284,7 +313,7 @@ final class PdoDatabase
      */
     private function recordQuery(string $sql, float $seconds, array $params): void
     {
-        if (!Config::devConsoleEnabled()) {
+        if (!$this->settings->devConsoleEnabled()) {
             return;
         }
 
@@ -301,7 +330,7 @@ final class PdoDatabase
         $this->lastError = $info[2] ?? 'Unknown error';
         AppLog::write('sql_error.log', ($info[2] ?? '') . ' | ' . preg_replace('/\s+/', ' ', $sql));
 
-        if (Config::DEBUG) {
+        if ($this->settings->debug) {
             echo '<pre class="sql_error">' . htmlspecialchars((string) ($info[2] ?? ''), ENT_QUOTES, 'UTF-8')
                 . "\n" . htmlspecialchars($sql, ENT_QUOTES, 'UTF-8') . '</pre>';
         }

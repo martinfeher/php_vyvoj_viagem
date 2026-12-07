@@ -1,8 +1,0 @@
-/vendor/
-var/logs/*
-!var/logs/.gitkeep
-var/reports/*
-!var/reports/.gitkeep
-.idea/
-.vscode/
-*.log

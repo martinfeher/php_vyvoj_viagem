@@ -9,14 +9,20 @@ if (PHP_SAPI !== 'cli') {
     die('Skript lze spustit pouze z příkazové řádky.');
 }
 
-use App\Config;
+use App\Config\AppSettings;
 use App\Core\Container;
+use App\Core\View;
+use App\Domain\OwnerType;
+use App\Infrastructure\CurlHttpClient;
+use App\Infrastructure\ReportUri;
 use App\Support\AppLog;
 use App\Support\Str;
 
-require dirname(__DIR__) . '/vendor/autoload.php';
+/** @var AppSettings $settings */
+$settings = require dirname(__DIR__) . '/src/bootstrap.php';
 
-date_default_timezone_set('Europe/Prague');
+View::configure($settings);
+AppLog::configure($settings);
 
 function cron_log(string $msg): void
 {
@@ -25,50 +31,7 @@ function cron_log(string $msg): void
     AppLog::write('cron.log', '[nightly] ' . $msg);
 }
 
-function remote_ping(string $url): array
-{
-    $ch = curl_init();
-    if ($ch === false) {
-        return ['ok' => false, 'msg' => 'curl není k dispozici'];
-    }
-
-    curl_setopt($ch, CURLOPT_URL, $url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 10);
-
-    $body = curl_exec($ch);
-    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $error = curl_error($ch);
-    curl_close($ch);
-
-    if ($body === false) {
-        return ['ok' => false, 'msg' => $error];
-    }
-    if ($code !== 200) {
-        return ['ok' => false, 'msg' => 'HTTP ' . $code];
-    }
-
-    return ['ok' => true, 'msg' => trim((string) $body)];
-}
-
-function upload_report(string $url, string $file): bool
-{
-    $ch = curl_init($url);
-    curl_setopt($ch, CURLOPT_POST, true);
-    curl_setopt($ch, CURLOPT_POSTFIELDS, ['report' => new CURLFile($file, 'text/plain', basename($file))]);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
-
-    $res = curl_exec($ch);
-    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    return $res !== false && $code === 200;
-}
-
-$container = new Container();
+$container = new Container($settings);
 $db = $container->db;
 if (!$db->connect()) {
     echo "Nepodařilo se připojit k databázi.\n";
@@ -76,6 +39,7 @@ if (!$db->connect()) {
 }
 
 $municipalities = $container->municipalities;
+$http = new CurlHttpClient();
 
 $timeStart = microtime(true);
 $runDate = date('Y-m-d');
@@ -93,10 +57,10 @@ $res = $db->query('SELECT type, COUNT(*) AS cnt FROM owners GROUP BY type');
 if ($res !== false) {
     while ($r = $res->fetchAssoc()) {
         switch ($r['type']) {
-            case 'F':
+            case OwnerType::Person->value:
                 $stats['owners_f'] = (int) $r['cnt'];
                 break;
-            case 'P':
+            case OwnerType::Company->value:
                 $stats['owners_p'] = (int) $r['cnt'];
                 break;
             default:
@@ -118,7 +82,7 @@ $top = $db->queryResult('SELECT municipality_id, COUNT(*) AS cnt FROM owners GRO
 $landTypes = $db->queryResult('SELECT land_type, COUNT(*) AS cnt, SUM(area_m2) AS area FROM parcels GROUP BY land_type ORDER BY area DESC');
 
 $report = [];
-$report[] = 'NOČNÍ REPORT – ' . Config::APP_NAME;
+$report[] = 'NOČNÍ REPORT – ' . AppSettings::APP_NAME;
 $report[] = 'Datum: ' . date('d.m.Y H:i') . ', server: ' . $hostname;
 $report[] = str_repeat('=', 60);
 $report[] = sprintf('%-40s %15s', 'Vlastníci celkem', number_format($stats['owners_total'], 0, ',', ' '));
@@ -152,7 +116,7 @@ $duration = round(microtime(true) - $timeStart, 2);
 $report[] = '';
 $report[] = 'Doba výpočtu: ' . $duration . ' s';
 
-$reportDir = Config::reportDir();
+$reportDir = $settings->reportDir();
 if (!is_dir($reportDir)) {
     mkdir($reportDir, 0775, true);
 }
@@ -177,14 +141,15 @@ if (!$db->insert($in, 'report_runs')) {
     cron_log('Běh za ' . $runDate . ' už je v historii zapsaný, záznam přeskočen.');
 }
 
-$ping = remote_ping(Config::REPORT_PING_URL . '?date=' . $runDate . '&host=' . urlencode($hostname));
+$pingUrl = ReportUri::withQuery($settings->reportPingUrl, ['date' => $runDate, 'host' => $hostname]);
+$ping = $http->ping($pingUrl);
 if ($ping['ok']) {
     cron_log('Reportovací služba: OK (' . $ping['msg'] . ')');
 } else {
     cron_log('Reportovací služba nedostupná: ' . $ping['msg']);
 }
 
-$uploaded = upload_report(Config::REPORT_UPLOAD_URL, $reportFile);
+$uploaded = $http->uploadReport($settings->reportUploadUrl, $reportFile);
 if ($uploaded) {
     cron_log('Report odeslán.');
 } else {

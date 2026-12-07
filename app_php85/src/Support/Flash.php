@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Domain\FlashLevel;
+
 final class Flash
 {
-    public static function set(string $msg, string $type = 'ok'): void
+    public static function set(string $msg, FlashLevel $type = FlashLevel::Ok): void
     {
-        $_SESSION['flash'][] = ['msg' => $msg, 'type' => $type];
+        $_SESSION['flash'][] = ['msg' => $msg, 'type' => $type->cssClass()];
     }
 
     public static function show(): string

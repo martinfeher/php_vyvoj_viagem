@@ -1,6 +1,8 @@
 # Evidence vlastníků (PHP 8.5)
 
-Moderní varianta aplikace (`Composer`, PSR-4, vrstvená architektura) s optimalizovaným načítáním tabulek.
+Moderní varianta aplikace (`Composer`, PSR-4, vrstvená architektura) s vázanými SQL dotazy a sjednoceným front controllerem.
+
+## Spuštění (Docker)
 
 Spuštění stejně jako legacy aplikace přes Docker v adresáři `legacy-app`:
 
@@ -14,14 +16,36 @@ docker compose up -d
 | PHP 7.4 (legacy) | http://localhost:8074 |
 | PHP 8.5 (tento projekt) | http://localhost:8085 |
 
-Lokální vývoj bez Dockeru (vyžaduje MariaDB/MySQL a `composer install`):
+## Lokální vývoj
 
 ```bash
+cp .env.example .env   # volitelné; Docker předává proměnné prostředí přímo
 composer install
 php -S localhost:8085 -t public
 ```
 
-Noční report:
+Požadavky: PHP 8.5+, MariaDB/MySQL (databáze `legacy_crm`).
+
+## Konfigurace
+
+Proměnné v `.env` (viz `.env.example`):
+
+- `DB_*` — připojení k databázi
+- `APP_DEBUG` — zapne dev konzoli s logem SQL
+- `REPORT_PING_URL`, `REPORT_UPLOAD_URL` — noční report (cron)
+
+## AJAX
+
+Autocomplete obcí: `index.php?url=ajax/municipalities&q=…`
+
+## Testy a statická analýza
+
+```bash
+composer test
+composer phpstan
+```
+
+## Noční report
 
 ```bash
 docker compose exec php85 php cron/nightly_report.php

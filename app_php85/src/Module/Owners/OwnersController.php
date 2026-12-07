@@ -4,38 +4,45 @@ declare(strict_types=1);
 
 namespace App\Module\Owners;
 
-use App\Config;
+use App\Config\AppSettings;
 use App\Core\View;
+use App\Domain\FlashLevel;
+use App\Domain\Owner\OwnerDetailPage;
+use App\Domain\Owner\OwnerEditForm;
+use App\Domain\OwnerType;
+use App\Http\HtmlResponse;
+use App\Http\RedirectResponse;
+use App\Http\Request;
+use App\Http\Response;
+use App\Http\StreamResponse;
 use App\Infrastructure\PdoDatabase;
-use App\Listing\DataTable;
-use App\Repository\MunicipalityRepository;
 use App\Repository\OwnerRepository;
 use App\Support\AppLog;
 use App\Support\Flash;
 use App\Support\Format;
-use App\Support\Http;
+
 final class OwnersController
 {
     public function __construct(
         private readonly PdoDatabase $db,
         private readonly OwnerRepository $owners,
-        private readonly MunicipalityRepository $municipalities,
+        private readonly AppSettings $settings,
     ) {
     }
 
-    public function handle(string $action): array
+    public function handle(Request $request, string $action): Response
     {
         return match ($action) {
-            'detail' => $this->detail(),
-            'edit' => $this->edit(),
-            'export' => $this->export(),
-            default => $this->list(),
+            'detail' => $this->detail($request),
+            'edit' => $this->edit($request),
+            'export' => $this->export($request),
+            default => $this->list($request),
         };
     }
 
-    private function list(): array
+    private function list(Request $request): HtmlResponse
     {
-        $builder = new OwnersListBuilder($this->db, $this->owners);
+        $builder = new OwnersListBuilder($this->db, $this->owners, $request, $this->settings);
         $section = $builder->build();
 
         $section->addCol('Vlastník', 26, 'owner_html', 'html', false);
@@ -49,55 +56,55 @@ final class OwnersController
         $section->addCol('Termín oslovení', 10, 'duedate_html', 'html', false);
         $section->addCol('Založeno', 12, 'o.created_at', 'datetime');
 
-        ob_start();
-        echo '<h1>Vlastníci pozemků</h1>';
-        echo Flash::show();
-        $section->show();
-        echo '<p class="hint">
+        $content = '<h1>Vlastníci pozemků</h1>';
+        $content .= Flash::show();
+        $content .= $section->render();
+        $content .= '<p class="hint">
   Do pole <b>Hledat</b> lze zadat i osmimístné IČO. Obec stačí zadat částí názvu, např. „Lhota“.
   Šedě jsou vlastníci bez evidovaných parcel.
 </p>';
 
-        return ['title' => 'Vlastníci', 'content' => (string) ob_get_clean()];
+        return new HtmlResponse('Vlastníci', $content);
     }
 
-    private function detail(): array
+    private function detail(Request $request): Response
     {
-        $id = (int) Http::getParam('id', 0);
+        $id = (int) $request->query('id', 0);
 
-        if (isset($_GET['delete_note'])) {
-            $this->owners->deleteNote((int) $_GET['delete_note']);
+        if ($request->query('delete_note') !== null) {
+            $this->owners->deleteNote((int) $request->query('delete_note'));
             Flash::set('Poznámka byla smazána.');
-            Http::redirect('index.php?url=owners/detail&id=' . $id . '#notes');
+
+            return new RedirectResponse('index.php?url=owners/detail&id=' . $id . '#notes');
         }
 
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && Http::postParam('action') === 'add_note') {
-            $note = trim((string) Http::postParam('note', ''));
+        if ($request->isPost() && $request->post('action') === 'add_note') {
+            $note = trim((string) $request->post('note', ''));
             if ($note === '') {
-                Flash::set('Poznámka nesmí být prázdná.', 'error');
+                Flash::set('Poznámka nesmí být prázdná.', FlashLevel::Error);
             } else {
                 $ok = $this->owners->addNote([
                     'owner_id' => $id,
                     'note' => $note,
-                    'created_by' => $_SESSION['user'] ?? Config::APP_USER,
+                    'created_by' => $request->sessionUser($this->settings::APP_USER),
                     'created_at' => date('Y-m-d H:i:s'),
                 ]);
-                Flash::set($ok ? 'Poznámka byla uložena.' : 'Poznámku se nepodařilo uložit.', $ok ? 'ok' : 'error');
+                Flash::set(
+                    $ok ? 'Poznámka byla uložena.' : 'Poznámku se nepodařilo uložit.',
+                    $ok ? FlashLevel::Ok : FlashLevel::Error,
+                );
             }
-            Http::redirect('index.php?url=owners/detail&id=' . $id . '#notes');
+
+            return new RedirectResponse('index.php?url=owners/detail&id=' . $id . '#notes');
         }
 
         $owner = $this->owners->fetchOwnerDetail($id);
-        if ($owner === null || $owner === []) {
-            return [
-                'title' => 'Vlastník nenalezen',
-                'content' => View::render('owners/not_found', ['id' => $id]),
-            ];
+        if ($owner === null) {
+            return new HtmlResponse(
+                'Vlastník nenalezen',
+                View::render('owners/not_found', ['id' => $id]),
+            );
         }
-
-        $ownerName = $owner['type'] === 'P'
-            ? $owner['last_name']
-            : ($owner['first_name'] ? Format::ownerName($owner) : $owner['last_name']);
 
         $parcels = $this->owners->fetchParcelsForOwner($id);
         $notes = $this->owners->fetchNotes($id);
@@ -105,91 +112,103 @@ final class OwnersController
         $totalArea = 0;
         $shareArea = 0.0;
         foreach ($parcels as $p) {
-            $totalArea += (int) $p['area_m2'];
-            $shareArea += $p['area_m2'] * $p['share_num'] / $p['share_den'];
+            $totalArea += $p->areaM2;
+            $shareArea += $p->areaM2 * $p->shareNum / $p->shareDen;
         }
 
-        return [
-            'title' => (string) $ownerName,
-            'content' => View::render('owners/detail', [
-                'id' => $id,
-                'owner' => $owner,
-                'ownerName' => $ownerName,
-                'parcels' => $parcels,
-                'notes' => $notes,
-                'totalArea' => $totalArea,
-                'shareArea' => $shareArea,
-                'flash' => Flash::show(),
-            ]),
-        ];
+        $page = new OwnerDetailPage(
+            id: $id,
+            owner: $owner,
+            ownerName: $owner->displayName(),
+            parcels: $parcels,
+            notes: $notes,
+            totalArea: $totalArea,
+            shareArea: $shareArea,
+            flash: Flash::show(),
+        );
+
+        return new HtmlResponse(
+            $owner->displayName(),
+            View::render('owners/detail', ['page' => $page]),
+        );
     }
 
-    private function edit(): array
+    private function edit(Request $request): Response
     {
-        $id = (int) Http::getParam('id', 0);
-        $owner = $this->db->getById($id, 'owners');
-        if ($owner === null) {
-            return [
-                'title' => 'Vlastník nenalezen',
-                'content' => '<h1>Vlastník nenalezen</h1><p><a href="index.php?url=owners">Zpět na výpis vlastníků</a></p>',
-            ];
+        $id = (int) $request->query('id', 0);
+        $ownerRow = $this->db->getById($id, 'owners');
+        if ($ownerRow === null) {
+            return new HtmlResponse(
+                'Vlastník nenalezen',
+                '<h1>Vlastník nenalezen</h1><p><a href="index.php?url=owners">Zpět na výpis vlastníků</a></p>',
+            );
         }
 
         $errors = [];
 
-        if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-            $in = [
-                'id' => $id,
-                'title' => trim((string) Http::postParam('title', '')),
-                'first_name' => trim((string) Http::postParam('first_name', '')),
-                'last_name' => trim((string) Http::postParam('last_name', '')),
-                'street' => trim((string) Http::postParam('street', '')),
-                'zip' => str_replace(' ', '', (string) Http::postParam('zip', '')),
-                'city' => trim((string) Http::postParam('city', '')),
-                'phone' => trim((string) Http::postParam('phone', '')),
-                'email' => trim((string) Http::postParam('email', '')),
-                'duedate' => Http::postParam('duedate', ''),
-                'do_not_contact' => Http::postParam('do_not_contact') ? '1' : '0',
-                'note' => Http::postParam('note', ''),
+        if ($request->isPost()) {
+            $merged = [
+                'type' => $ownerRow['type'],
+                'title' => trim((string) $request->post('title', '')),
+                'first_name' => trim((string) $request->post('first_name', '')),
+                'last_name' => trim((string) $request->post('last_name', '')),
+                'street' => trim((string) $request->post('street', '')),
+                'zip' => str_replace(' ', '', (string) $request->post('zip', '')),
+                'city' => trim((string) $request->post('city', '')),
+                'phone' => trim((string) $request->post('phone', '')),
+                'email' => trim((string) $request->post('email', '')),
+                'duedate' => $request->post('duedate', ''),
+                'do_not_contact' => $request->post('do_not_contact') ? '1' : '0',
+                'note' => $request->post('note', ''),
+                'ico' => $ownerRow['ico'] ?? '',
             ];
 
-            if ($in['last_name'] === '') {
-                $errors[] = $owner['type'] === 'P' ? 'Vyplňte název firmy.' : 'Vyplňte příjmení.';
+            if ($merged['last_name'] === '') {
+                $errors[] = $ownerRow['type'] === OwnerType::Company->value ? 'Vyplňte název firmy.' : 'Vyplňte příjmení.';
             }
-            if ($in['email'] !== '' && !filter_var($in['email'], FILTER_VALIDATE_EMAIL)) {
+            if ($merged['email'] !== '' && !filter_var($merged['email'], FILTER_VALIDATE_EMAIL)) {
                 $errors[] = 'E-mail nemá platný formát.';
             }
-            if ($in['zip'] !== '' && !preg_match('/^\d{5}$/', $in['zip'])) {
+            if ($merged['zip'] !== '' && !preg_match('/^\d{5}$/', $merged['zip'])) {
                 $errors[] = 'PSČ musí mít 5 číslic.';
             }
-            if ($in['duedate'] !== '' && !strtotime((string) $in['duedate'])) {
+            if ($merged['duedate'] !== '' && !strtotime((string) $merged['duedate'])) {
                 $errors[] = 'Termín oslovení není platné datum.';
             }
 
             if ($errors === []) {
+                $in = array_merge($merged, ['id' => $id]);
                 if ($this->db->update($in, 'owners', 'id')) {
                     Flash::set('Údaje vlastníka byly uloženy.');
-                    AppLog::write('owners.log', ($_SESSION['user'] ?? '') . ' upravil vlastníka ' . $id);
+                    AppLog::write('owners.log', $request->sessionUser($this->settings::APP_USER) . ' upravil vlastníka ' . $id);
                 } else {
-                    Flash::set('Uložení se nezdařilo.', 'error');
+                    Flash::set('Uložení se nezdařilo.', FlashLevel::Error);
                 }
-                Http::redirect('index.php?url=owners/detail&id=' . $id);
+
+                return new RedirectResponse('index.php?url=owners/detail&id=' . $id);
             }
 
-            $owner = array_merge($owner, $in);
+            $ownerRow = array_merge($ownerRow, $merged);
         }
 
-        return [
-            'title' => 'Úprava – ' . Format::ownerName($owner),
-            'content' => View::render('owners/edit', ['id' => $id, 'owner' => $owner, 'errors' => $errors]),
-        ];
+        $form = OwnerEditForm::fromRow($ownerRow, $id, $errors);
+
+        return new HtmlResponse(
+            'Úprava – ' . Format::ownerName([
+                'type' => $form->type->value,
+                'title' => $form->title,
+                'first_name' => $form->firstName,
+                'last_name' => $form->lastName,
+            ]),
+            View::render('owners/edit', ['form' => $form]),
+        );
     }
 
-    private function export(): array
+    private function export(Request $request): StreamResponse
     {
-        $builder = new OwnersListBuilder($this->db, $this->owners);
+        $builder = new OwnersListBuilder($this->db, $this->owners, $request, $this->settings);
         $section = $builder->build(null, true);
-        $section->setLimit(Config::EXPORT_LIMIT);
+        $section->setLimit(AppSettings::EXPORT_LIMIT);
 
         $rows = $section->getRows(false);
         if ($rows === false) {
@@ -197,72 +216,78 @@ final class OwnersController
         }
 
         $filename = 'vlastnici_' . date('Ymd_Hi') . '.csv';
+        $user = $request->sessionUser($this->settings::APP_USER);
+        $queryString = $request->queryString();
+        $includeAll = (bool) $request->query('all');
 
-        while (ob_get_level()) {
-            ob_end_clean();
-        }
+        return new StreamResponse(
+            [
+                'Content-Type' => 'text/csv; charset=utf-8',
+                'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+                'Cache-Control' => 'no-cache',
+            ],
+            function () use ($rows, $user, $queryString, $includeAll): void {
+                $out = fopen('php://output', 'w');
+                if ($out === false) {
+                    return;
+                }
 
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Cache-Control: no-cache');
+                fwrite($out, "\xEF\xBB\xBF");
+                fputcsv($out, ['Export vlastníků', date('d.m.Y H:i'), $user], ';');
 
-        $out = fopen('php://output', 'w');
-        fwrite($out, "\xEF\xBB\xBF");
-        fputcsv($out, ['Export vlastníků', date('d.m.Y H:i'), $_SESSION['user'] ?? Config::APP_USER], ';');
+                $head = ['ID', 'Typ', 'Titul', 'Jméno', 'Příjmení / název', 'Datum narození', 'IČO', 'Ulice', 'PSČ', 'Město',
+                    'Obec (KN)', 'Telefon', 'E-mail', 'Termín oslovení', 'Založeno'];
+                fputcsv($out, $head, ';');
 
-        $head = ['ID', 'Typ', 'Titul', 'Jméno', 'Příjmení / název', 'Datum narození', 'IČO', 'Ulice', 'PSČ', 'Město',
-            'Obec (KN)', 'Telefon', 'E-mail', 'Termín oslovení', 'Založeno'];
-        fputcsv($out, $head, ';');
+                $skipped = 0;
+                $exported = 0;
 
-        $skipped = 0;
-        $exported = 0;
+                foreach ($rows as $r) {
+                    if (($r['do_not_contact'] ?? '') === '1' && !$includeAll) {
+                        $skipped++;
+                        continue;
+                    }
 
-        foreach ($rows as $r) {
-            if (($r['do_not_contact'] ?? '') === '1' && !Http::getParam('all')) {
-                $skipped++;
-                continue;
-            }
+                    $duedate = '';
+                    $dd = $r['duedate'] ?? '';
+                    if ($dd !== '' && $dd !== '0000-00-00' && $dd !== 0) {
+                        $duedate = date('d.m.Y', strtotime((string) $dd));
+                    }
 
-            $duedate = '';
-            $dd = $r['duedate'] ?? '';
-            if ($dd !== '' && $dd !== '0000-00-00' && $dd !== 0) {
-                $duedate = date('d.m.Y', strtotime((string) $dd));
-            }
+                    $line = [
+                        $r['id'],
+                        Format::ownerTypeLabel((string) $r['type']),
+                        $r['title'],
+                        $r['first_name'],
+                        $r['last_name'],
+                        $r['birth_date'] ? date('d.m.Y', strtotime((string) $r['birth_date'])) : '',
+                        $r['ico'],
+                        $r['street'],
+                        $r['zip'],
+                        $r['city'],
+                        $r['municipality_name'] ?? '',
+                        $r['phone'],
+                        $r['email'],
+                        $duedate,
+                        date('d.m.Y H:i', strtotime((string) $r['created_at'])),
+                    ];
 
-            $line = [
-                $r['id'],
-                Format::ownerTypeLabel((string) $r['type']),
-                $r['title'],
-                $r['first_name'],
-                $r['last_name'],
-                $r['birth_date'] ? date('d.m.Y', strtotime((string) $r['birth_date'])) : '',
-                $r['ico'],
-                $r['street'],
-                $r['zip'],
-                $r['city'],
-                $r['municipality_name'] ?? '',
-                $r['phone'],
-                $r['email'],
-                $duedate,
-                date('d.m.Y H:i', strtotime((string) $r['created_at'])),
-            ];
+                    fputcsv($out, $line, ';');
+                    $exported++;
+                }
 
-            fputcsv($out, $line, ';');
-            $exported++;
-        }
+                if ($skipped) {
+                    fputcsv($out, [], ';');
+                    fputcsv($out, ['Vynecháno ' . $skipped . ' vlastníků se zákazem oslovení.'], ';');
+                }
 
-        if ($skipped) {
-            fputcsv($out, [], ';');
-            fputcsv($out, ['Vynecháno ' . $skipped . ' vlastníků se zákazem oslovení.'], ';');
-        }
+                fclose($out);
 
-        fclose($out);
-
-        AppLog::write(
-            'export.log',
-            ($_SESSION['user'] ?? '') . ' exportoval ' . $exported . ' vlastníků (' . ($_SERVER['QUERY_STRING'] ?? '') . ')'
+                AppLog::write(
+                    'export.log',
+                    $user . ' exportoval ' . $exported . ' vlastníků (' . $queryString . ')'
+                );
+            },
         );
-
-        exit;
     }
 }

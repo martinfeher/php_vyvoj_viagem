@@ -4,21 +4,25 @@ declare(strict_types=1);
 
 namespace App\Module\Dashboard;
 
-use App\Config;
+use App\Config\AppSettings;
 use App\Core\View;
+use App\Http\HtmlResponse;
+use App\Http\Request;
+use App\Http\Response;
 use App\Infrastructure\PdoDatabase;
 
 final class DashboardController
 {
     public function __construct(
         private readonly PdoDatabase $db,
+        private readonly AppSettings $settings,
     ) {
     }
 
-    public function handle(string $action): array
+    public function handle(Request $request, string $action): Response
     {
         if ($action !== '') {
-            return ['title' => 'Přehled', 'content' => '<h1>Stránka nenalezena</h1>'];
+            return new HtmlResponse('Přehled', '<h1>Stránka nenalezena</h1>');
         }
 
         $row = $this->db->queryOneResult(
@@ -44,20 +48,20 @@ final class DashboardController
             LIMIT 10'
         );
 
-        $reports = glob(Config::reportDir() . '/nightly_*.txt') ?: [];
+        $reports = glob($this->settings->reportDir() . '/nightly_*.txt') ?: [];
         rsort($reports);
         $lastReport = $reports !== [] ? $reports[0] : '';
 
         $runs = $this->db->queryResult('SELECT * FROM report_runs ORDER BY run_date DESC LIMIT 5');
 
-        return [
-            'title' => 'Přehled',
-            'content' => View::render('dashboard/index', [
+        return new HtmlResponse(
+            'Přehled',
+            View::render('dashboard/index', [
                 'stats' => $stats,
                 'notes' => $notes,
                 'runs' => $runs,
                 'lastReport' => $lastReport,
             ]),
-        ];
+        );
     }
 }

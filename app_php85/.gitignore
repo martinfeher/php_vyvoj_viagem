@@ -1,3 +1,5 @@
+.env
+.phpunit.cache/
 /vendor/
 var/logs/*
 !var/logs/.gitkeep

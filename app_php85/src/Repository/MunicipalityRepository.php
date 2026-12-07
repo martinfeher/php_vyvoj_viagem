@@ -13,16 +13,20 @@ final class MunicipalityRepository
     ) {
     }
 
-    /** @return array<int, int> */
+    /**
+     * @param list<int> $municipalityIds
+     * @return array<int, int>
+     */
     public function parcelCountsForMunicipalities(array $municipalityIds): array
     {
         if ($municipalityIds === []) {
             return [];
         }
 
-        $ids = implode(',', array_map('intval', $municipalityIds));
-        $rows = $this->db->queryResult(
-            'SELECT municipality_id, COUNT(*) AS cnt FROM parcels WHERE municipality_id IN (' . $ids . ') GROUP BY municipality_id'
+        $in = PdoDatabase::whereIn('municipality_id', $municipalityIds, 'mid');
+        $rows = $this->db->fetchAll(
+            'SELECT municipality_id, COUNT(*) AS cnt FROM parcels WHERE ' . $in['sql'] . ' GROUP BY municipality_id',
+            $in['params'],
         );
 
         $map = [];
@@ -33,22 +37,29 @@ final class MunicipalityRepository
         return $map;
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<array{id: int, code: string, name: string, district: string}> */
     public function autocomplete(string $q): array
     {
         if (strlen($q) < 2) {
             return [];
         }
 
-        $bind = $this->db->bindParam('q', $q . '%');
-        $res = $this->db->query(
-            'SELECT id, code, name, district FROM municipalities WHERE name LIKE :' . $bind . ' ORDER BY name LIMIT 15'
+        $rows = $this->db->fetchAll(
+            'SELECT id, code, name, district FROM municipalities WHERE name LIKE :q ORDER BY name LIMIT 15',
+            ['q' => $q . '%'],
         );
-        if ($res === false) {
-            return [];
+
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = [
+                'id' => (int) $r['id'],
+                'code' => (string) $r['code'],
+                'name' => (string) $r['name'],
+                'district' => (string) $r['district'],
+            ];
         }
 
-        return $res->fetchAll();
+        return $out;
     }
 
     /** @return array<string, string> */
@@ -83,7 +94,8 @@ final class MunicipalityRepository
 
     public function getName(int $id): ?string
     {
-        $r = $this->db->queryOneResult('SELECT name FROM municipalities WHERE id = ' . (int) $id);
+        $r = $this->db->fetchOne('SELECT name FROM municipalities WHERE id = :id', ['id' => $id]);
+
         return $r['name'] ?? null;
     }
 }

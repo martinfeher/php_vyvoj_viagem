@@ -29,4 +29,21 @@ final class Str
 
         return mb_substr($s, 0, $length, 'UTF-8') . '…';
     }
+
+    public static function normalizeSearch(string $value): string
+    {
+        $trimmed = $value |> trim(...);
+        $collapsed = preg_replace('/\s+/u', ' ', $trimmed);
+
+        return $collapsed ?? $trimmed;
+    }
+
+    public static function regexMatch(string $pattern, string $subject, int $group = 0): string|false
+    {
+        if (!preg_match($pattern, $subject, $m)) {
+            return false;
+        }
+
+        return $m[$group] ?? false;
+    }
 }

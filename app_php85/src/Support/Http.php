@@ -4,27 +4,17 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Http\Request;
+
 final class Http
 {
-    public static function getParam(string $name, mixed $default = null): mixed
+    /**
+     * @param array<string, mixed> $params
+     * @param array<string, mixed>|null $baseQuery
+     */
+    public static function url(array $params = [], ?array $baseQuery = null, bool $keepCurrent = false): string
     {
-        return $_GET[$name] ?? $default;
-    }
-
-    public static function postParam(string $name, mixed $default = null): mixed
-    {
-        return $_POST[$name] ?? $default;
-    }
-
-    public static function redirect(string $url): never
-    {
-        header('Location: ' . $url);
-        exit;
-    }
-
-    public static function url(array $params = [], bool $keepCurrent = false): string
-    {
-        $query = $keepCurrent ? $_GET : [];
+        $query = $keepCurrent && $baseQuery !== null ? $baseQuery : [];
         foreach ($params as $key => $val) {
             if ($val === null) {
                 unset($query[$key]);
@@ -37,15 +27,14 @@ final class Http
             return 'index.php';
         }
 
-        return 'index.php?' . Str::h(http_build_query($query));
+        return 'index.php?' . http_build_query($query);
     }
 
-    public static function regexMatch(string $pattern, string $subject, int $group = 0): string|false
+    /**
+     * @param array<string, mixed|null> $params
+     */
+    public static function urlFor(Request $request, array $params = [], bool $keepCurrent = false): string
     {
-        if (!preg_match($pattern, $subject, $m)) {
-            return false;
-        }
-
-        return $m[$group] ?? false;
+        return self::url($params, $request->queryAll(), $keepCurrent);
     }
 }

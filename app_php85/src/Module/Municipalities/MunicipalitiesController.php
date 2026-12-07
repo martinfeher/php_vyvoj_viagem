@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Module\Municipalities;
 
+use App\Config\AppSettings;
+use App\Http\HtmlResponse;
+use App\Http\Request;
+use App\Http\Response;
 use App\Infrastructure\PdoDatabase;
 use App\Listing\DataTable;
+use App\Listing\FilterMatch;
 use App\Repository\MunicipalityRepository;
-use App\Support\Http;
+
 final class MunicipalitiesController
 {
     public function __construct(
@@ -16,16 +21,16 @@ final class MunicipalitiesController
     ) {
     }
 
-    public function handle(string $action): array
+    public function handle(Request $request, string $action): Response
     {
         if ($action !== '') {
-            return ['title' => 'Obce', 'content' => '<h1>Stránka nenalezena</h1>'];
+            return new HtmlResponse('Obce', '<h1>Stránka nenalezena</h1>');
         }
 
         $districts = $this->municipalities->distinctDistricts();
         $regions = $this->municipalities->distinctRegions();
 
-        $section = new DataTable($this->db, 'municipalities');
+        $section = new DataTable($this->db, $request, AppSettings::LIST_LIMIT, 'municipalities');
         $section->setItemName('obcí');
         $section->setTable('municipalities');
         $section->setTableId('id');
@@ -37,9 +42,9 @@ final class MunicipalitiesController
         $section->addCol('Parcel', 8, 'parcels', 'int', false);
         $section->addCol('', 8, 'owners_link', 'html', false);
 
-        $section->addFilter('district', 'Okres', 'select', "district = '{value}'", $districts);
-        $section->addFilter('region', 'Kraj', 'select', "region = '{value}'", $regions);
-        $section->setSearch(['name', 'code'], (string) Http::getParam('search', ''));
+        $section->addFilter('district', 'Okres', 'select', 'district', FilterMatch::Equals, $districts);
+        $section->addFilter('region', 'Kraj', 'select', 'region', FilterMatch::Equals, $regions);
+        $section->setSearch(['name', 'code'], (string) $request->query('search', ''));
         $section->setSortBy('name', 'asc');
 
         $repo = $this->municipalities;
@@ -61,10 +66,8 @@ final class MunicipalitiesController
             return $r;
         });
 
-        ob_start();
-        echo '<h1>Obce</h1>';
-        $section->show();
+        $content = '<h1>Obce</h1>' . $section->render();
 
-        return ['title' => 'Obce', 'content' => (string) ob_get_clean()];
+        return new HtmlResponse('Obce', $content);
     }
 }

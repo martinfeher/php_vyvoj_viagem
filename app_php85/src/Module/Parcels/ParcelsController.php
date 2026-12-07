@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Module\Parcels;
 
+use App\Config\AppSettings;
+use App\Http\HtmlResponse;
+use App\Http\Request;
+use App\Http\Response;
 use App\Infrastructure\PdoDatabase;
 use App\Listing\DataTable;
+use App\Listing\FilterMatch;
 use App\Repository\ParcelRepository;
 use App\Support\Format;
-use App\Support\Http;
 use App\Support\Str;
 
 final class ParcelsController
@@ -19,15 +23,15 @@ final class ParcelsController
     ) {
     }
 
-    public function handle(string $action): array
+    public function handle(Request $request, string $action): Response
     {
         if ($action !== '') {
-            return ['title' => 'Parcely', 'content' => '<h1>Stránka nenalezena</h1>'];
+            return new HtmlResponse('Parcely', '<h1>Stránka nenalezena</h1>');
         }
 
         $landTypes = $this->parcels->distinctLandTypes();
 
-        $section = new DataTable($this->db, 'parcels');
+        $section = new DataTable($this->db, $request, AppSettings::LIST_LIMIT, 'parcels');
         $section->setItemName('parcel');
         $section->setTable('parcels p');
         $section->setTableId('id');
@@ -43,9 +47,9 @@ final class ParcelsController
         $section->addCol('Výměra', 9, 'p.area_m2', 'area');
         $section->addCol('Vlastníci', 25, 'owners_html', 'html', false);
 
-        $section->addFilter('municipality', 'Obec', 'autocomplete', "m.name LIKE '%{value}%'");
-        $section->addFilter('land_type', 'Druh', 'select', "p.land_type = '{value}'", $landTypes);
-        $section->setSearch(['p.parcel_number', 'p.cadastral_code'], (string) Http::getParam('search', ''));
+        $section->addFilter('municipality', 'Obec', 'autocomplete', 'm.name', FilterMatch::LikeContains);
+        $section->addFilter('land_type', 'Druh', 'select', 'p.land_type', FilterMatch::Equals, $landTypes);
+        $section->setSearch(['p.parcel_number', 'p.cadastral_code'], (string) $request->query('search', ''));
         $section->setSortBy('p.id', 'asc');
 
         $repo = $this->parcels;
@@ -81,11 +85,9 @@ final class ParcelsController
             return $r;
         });
 
-        ob_start();
-        echo '<h1>Parcely</h1>';
-        $section->show();
-        echo '<p class="hint">Hledat lze podle čísla parcely (např. „st. 121“ nebo „1517/9“) nebo kódu katastrálního území.</p>';
+        $content = '<h1>Parcely</h1>' . $section->render();
+        $content .= '<p class="hint">Hledat lze podle čísla parcely (např. „st. 121“ nebo „1517/9“) nebo kódu katastrálního území.</p>';
 
-        return ['title' => 'Parcely', 'content' => (string) ob_get_clean()];
+        return new HtmlResponse('Parcely', $content);
     }
 }

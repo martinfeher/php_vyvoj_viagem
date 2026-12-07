@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Module\Owners;
 
+use App\Config\AppSettings;
+use App\Http\Request;
 use App\Infrastructure\PdoDatabase;
 use App\Listing\DataTable;
+use App\Listing\FilterMatch;
 use App\Repository\OwnerRepository;
 use App\Support\Format;
-use App\Support\Http;
 use App\Support\Str;
 
 final class OwnersListBuilder
@@ -16,13 +18,15 @@ final class OwnersListBuilder
     public function __construct(
         private readonly PdoDatabase $db,
         private readonly OwnerRepository $owners,
+        private readonly Request $request,
+        private readonly AppSettings $settings,
     ) {
     }
 
     public function build(?DataTable $section = null, bool $forExport = false): DataTable
     {
         if ($section === null) {
-            $section = new DataTable($this->db, 'owners');
+            $section = new DataTable($this->db, $this->request, $this->settings::LIST_LIMIT, 'owners');
         }
 
         $section->setItemName('vlastníků');
@@ -32,21 +36,22 @@ final class OwnersListBuilder
         $section->setExportUrl('index.php?url=owners/export');
         $section->addSelect('o.*');
 
-        $section->addFilter('municipality', 'Obec', 'autocomplete', "m.name LIKE '%{value}%'");
-        $section->addFilter('type', 'Typ', 'select', "o.type = '{value}'", ['F' => 'Fyzická osoba', 'P' => 'Právnická osoba']);
-        $section->addFilter('dnc', 'Neoslovovat', 'select', "o.do_not_contact = '{value}'", ['1' => 'ano', '0' => 'ne']);
+        $section->addFilter('municipality', 'Obec', 'autocomplete', 'm.name', FilterMatch::LikeContains);
+        /** @var array<string, string> $typeOptions */
+        $typeOptions = ['F' => 'Fyzická osoba', 'P' => 'Právnická osoba'];
+        $dncOptions = [];
+        $dncOptions['1'] = 'ano';
+        $dncOptions['0'] = 'ne';
+        $section->addFilter('type', 'Typ', 'select', 'o.type', FilterMatch::Equals, $typeOptions);
+        $section->addFilter('dnc', 'Neoslovovat', 'select', 'o.do_not_contact', FilterMatch::Equals, $dncOptions);
 
         $section->addJoin('LEFT JOIN municipalities m ON m.id = o.municipality_id');
-        if ($forExport) {
-            $section->addSelect('m.name AS municipality_name');
-        } else {
-            $section->addSelect('m.name AS municipality_name');
-        }
+        $section->addSelect('m.name AS municipality_name');
 
-        $search = (string) Http::getParam('search', '');
-        $ico = Http::regexMatch('/^\s*(\d{8})\s*$/', $search, 1);
+        $search = (string) $this->request->query('search', '');
+        $ico = Str::regexMatch('/^\s*(\d{8})\s*$/', $search, 1);
         if ($ico !== false) {
-            $section->addSQLWhereString("o.ico = '" . addslashes($ico) . "'");
+            $section->addWhereEquals('o.ico', $ico);
             $search = '';
         }
         $section->setSearch(['o.last_name', 'o.first_name'], $search);
@@ -74,7 +79,11 @@ final class OwnersListBuilder
         return $section;
     }
 
-  public function formatRow(array $r, DataTable $section): array
+      /**
+     * @param array<string, mixed> $r
+     * @return array<string, mixed>
+     */
+    public function formatRow(array $r, DataTable $section): array
     {
         $html = '<a href="index.php?url=owners/detail&amp;id=' . $r['id'] . '">' . Str::h(Format::ownerName($r)) . '</a>';
         if (($r['do_not_contact'] ?? '') === '1') {

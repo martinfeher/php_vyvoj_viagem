@@ -14,6 +14,7 @@ final class QueryResult
     ) {
     }
 
+    /** @return array<string, mixed>|false */
     public function fetchAssoc(): array|false
     {
         return $this->stmt->fetch(\PDO::FETCH_ASSOC);
