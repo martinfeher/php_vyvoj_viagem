@@ -2,11 +2,8 @@
 
 use App\Config\AppSettings;
 use App\Support\Str;
-use MatthiasMullie\Minify\CSS;
 
 /** @var AppSettings $settings */
-$minifier = new CSS($settings->root() . '/assets/css/style.css');
-$css = $minifier->minify();
 ?>
 <!DOCTYPE html>
 <html lang="cs">
@@ -14,7 +11,7 @@ $css = $minifier->minify();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php echo Str::h($pageTitle) ?> | <?php echo AppSettings::APP_NAME ?></title>
-<style><?php echo $css ?></style>
+<link rel="stylesheet" href="/assets/css/style.css">
 </head>
 <body>
 
@@ -40,10 +37,7 @@ $css = $minifier->minify();
 <?php } ?>
 </div>
 
-<script><?php
-$jsMin = new \MatthiasMullie\Minify\JS($settings->root() . '/assets/js/app.js');
-echo $jsMin->minify();
-?></script>
+<script src="/assets/js/app.js" defer></script>
 <?php if ($settings->devConsoleEnabled()) {
     include __DIR__ . '/dev_console.php';
 } ?>

@@ -2,6 +2,7 @@
 
 use App\Domain\Owner\OwnerEditForm;
 use App\Domain\OwnerType;
+use App\Support\Csrf;
 use App\Support\Str;
 
 /** @var OwnerEditForm $form */
@@ -15,6 +16,7 @@ use App\Support\Str;
 <?php } ?>
 
 <form method="post" action="index.php?url=owners/edit&amp;id=<?php echo $form->id ?>" class="edit_form">
+  <?php echo Csrf::hiddenField() ?>
   <table class="detail">
 <?php if ($form->type === OwnerType::Company) { ?>
     <tr><th>Název firmy</th><td><input type="text" name="last_name" value="<?php echo Str::h($form->lastName) ?>" size="50"></td></tr>

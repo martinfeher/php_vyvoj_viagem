@@ -10,6 +10,7 @@ use App\Http\Request;
 use App\Http\Response;
 use App\Infrastructure\PdoDatabase;
 use App\Support\AppLog;
+use App\Support\SecurityHeaders;
 
 final class Kernel
 {
@@ -25,6 +26,13 @@ final class Kernel
         $request = Request::fromGlobals();
 
         if (PHP_SAPI !== 'cli') {
+            session_set_cookie_params([
+                'lifetime' => 0,
+                'path' => '/',
+                'secure' => $this->settings->https,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
             session_start();
             if (!isset($_SESSION['user'])) {
                 $request->setSessionUser($this->settings::APP_USER);
@@ -38,6 +46,7 @@ final class Kernel
                 exit(1);
             }
             header('HTTP/1.1 503 Service Unavailable');
+            SecurityHeaders::send();
             echo '<h1>Databáze není dostupná</h1><p>Zkuste to prosím za chvíli znovu.</p>';
             exit;
         }
@@ -53,8 +62,10 @@ final class Kernel
         $module = $parts[0] ?? 'dashboard';
         $action = $parts[1] ?? '';
 
+        // JSON endpoints (index.php?url=ajax/…); skip HTML layout.
         if ($module === 'ajax') {
             $response = $this->container->ajaxController()->handle($request, $action);
+            SecurityHeaders::send();
             $response->send();
             return;
         }
@@ -75,6 +86,7 @@ final class Kernel
             return;
         }
 
+        // First path segment → module controller; second segment → action inside that module.
         $response = match ($module) {
             'dashboard' => $this->container->dashboardController()->handle($request, $action),
             'owners' => $this->container->ownersController()->handle($request, $action),
@@ -87,6 +99,7 @@ final class Kernel
             return;
         }
 
+        SecurityHeaders::send();
         $response->send();
     }
 
@@ -99,6 +112,7 @@ final class Kernel
         PdoDatabase $db,
     ): void {
         http_response_code($response->title === 'Stránka nenalezena' ? 404 : 200);
+        SecurityHeaders::send();
 
         echo View::render('layout/page', [
             'pageTitle' => $response->title,

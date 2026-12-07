@@ -128,6 +128,7 @@ final class DataTable
         string $sort = '',
         string $type = 'string',
         bool $sortable = true,
+        ?string $orderBy = null,
     ): void {
         $this->cols[$sort] = [
             'title' => $title,
@@ -135,6 +136,7 @@ final class DataTable
             'sort' => $sort,
             'type' => $type,
             'sortable' => $sortable,
+            'orderBy' => $orderBy ?? $sort,
         ];
     }
 
@@ -217,6 +219,11 @@ final class DataTable
         return $builder->build();
     }
 
+    public function buildOrderClause(): string
+    {
+        return $this->getOrder();
+    }
+
     private function getJoin(): string
     {
         return implode("\n", $this->sqlJoin);
@@ -233,10 +240,17 @@ final class DataTable
         $dir = strtolower((string) $this->request->query('dir', '')) === 'desc' ? 'desc' : 'asc';
 
         if ($sort !== '' && isset($this->cols[$sort]) && $this->cols[$sort]['sortable']) {
+            $orderBy = (string) ($this->cols[$sort]['orderBy'] ?? '');
+            if ($orderBy === '') {
+                return $this->defaultSort !== ''
+                    ? ' ORDER BY ' . $this->defaultSort . ' ' . $this->defaultSortDir
+                    : '';
+            }
+
             $this->sort = $sort;
             $this->sortDir = $dir;
 
-            return ' ORDER BY ' . $sort . ' ' . $dir;
+            return ' ORDER BY ' . $orderBy . ' ' . $dir;
         }
 
         if ($this->defaultSort !== '') {
@@ -431,6 +445,7 @@ final class DataTable
         $val = $r[$field] ?? null;
 
         return match ($col['type']) {
+            // Caller-built HTML: escape user data with Str::h() before assigning to the row.
             'html' => (string) $val,
             'date' => Format::date(is_string($val) ? $val : null),
             'datetime' => Format::datetime(is_string($val) ? $val : null),

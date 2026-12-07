@@ -120,9 +120,14 @@ final class OwnerRepository
         return array_map(OwnerNoteRow::fromRow(...), $rows);
     }
 
-    public function deleteNote(int $noteId): void
+    public function deleteNoteForOwner(int $noteId, int $ownerId): bool
     {
-        (void) $this->db->execute('DELETE FROM owner_notes WHERE id = :id LIMIT 1', ['id' => $noteId]);
+        $res = $this->db->execute(
+            'DELETE FROM owner_notes WHERE id = :id AND owner_id = :owner_id LIMIT 1',
+            ['id' => $noteId, 'owner_id' => $ownerId],
+        );
+
+        return $res !== false && $res->numRows > 0;
     }
 
     /** @param array<string, mixed> $data */

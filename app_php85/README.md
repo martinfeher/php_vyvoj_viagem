@@ -32,7 +32,17 @@ Proměnné v `.env` (viz `.env.example`):
 
 - `DB_*` — připojení k databázi
 - `APP_DEBUG` — zapne dev konzoli s logem SQL
+- `APP_HTTPS` — `true` za HTTPS reverzní proxy (Secure session cookie)
 - `REPORT_PING_URL`, `REPORT_UPLOAD_URL` — noční report (cron)
+
+## Bezpečnost
+
+- **SQL** — uživatelské vstupy ve filtrech a vyhledávání jdou přes vázané parametry (`WhereBuilder`, `PdoDatabase`). Řazení tabulek používá whitelist `orderBy` výrazů v `DataTable`.
+- **CSRF** — token v session; povinný u POST úprav vlastníka, přidání a smazání poznámky (`App\Support\Csrf`).
+- **XSS** — výstup v šablonách přes `Str::h()`; statické CSS/JS z `public/assets/`; `Content-Security-Policy: default-src 'self'`.
+- Po změnách ve zdrojových `assets/` zkopírujte soubory do `public/assets/` (nebo je synchronizujte stejným způsobem jako při deployi).
+
+Ověření: `composer test` a `composer phpstan`.
 
 ## AJAX
 

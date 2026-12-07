@@ -21,6 +21,7 @@ final readonly class AppSettings
         public string $dbUser,
         public string $dbPassword,
         public bool $debug,
+        public bool $https,
         public string $reportPingUrl,
         public string $reportUploadUrl,
     ) {
@@ -39,6 +40,7 @@ final readonly class AppSettings
             dbUser: self::envString('DB_USER', 'crm'),
             dbPassword: self::envString('DB_PASSWORD', 'crm'),
             debug: self::envBool('APP_DEBUG', false),
+            https: self::envBool('APP_HTTPS', false),
             reportPingUrl: self::envString('REPORT_PING_URL', 'http://reporting.invalid/api/ping'),
             reportUploadUrl: self::envString('REPORT_UPLOAD_URL', 'http://reporting.invalid/api/upload'),
         );

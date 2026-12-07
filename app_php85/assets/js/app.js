@@ -4,17 +4,26 @@
 
 (function () {
 
-  // potvrzeni pred smazanim
   document.addEventListener('click', function (e) {
     var el = e.target;
-    if (el && el.getAttribute && el.getAttribute('data-confirm')) {
+    if (el && el.getAttribute && el.getAttribute('data-confirm') && el.tagName !== 'BUTTON') {
       if (!window.confirm(el.getAttribute('data-confirm'))) {
         e.preventDefault();
       }
     }
   });
 
-  // naseptavac obci
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.querySelector) {
+      return;
+    }
+    var btn = form.querySelector('[data-confirm]');
+    if (btn && !window.confirm(btn.getAttribute('data-confirm'))) {
+      e.preventDefault();
+    }
+  });
+
   var inputs = document.querySelectorAll('input[data-autocomplete="municipality"]');
 
   for (var i = 0; i < inputs.length; i++) {
@@ -70,15 +79,18 @@
     }
 
     function render(data) {
-      list.innerHTML = '';
+      while (list.firstChild) {
+        list.removeChild(list.firstChild);
+      }
       if (!data.length) {
         list.style.display = 'none';
         return;
       }
       for (var j = 0; j < data.length; j++) {
         var li = document.createElement('li');
-        li.innerHTML = data[j].label;
-        li.setAttribute('data-value', data[j].value);
+        var label = data[j].label != null ? String(data[j].label) : '';
+        li.textContent = label;
+        li.setAttribute('data-value', data[j].value != null ? String(data[j].value) : '');
         li.addEventListener('mousedown', function () {
           input.value = this.getAttribute('data-value');
           list.style.display = 'none';

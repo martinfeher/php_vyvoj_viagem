@@ -40,11 +40,11 @@ final class ParcelsController
         $section->addJoin('LEFT JOIN municipalities m ON m.id = p.municipality_id');
 
         $section->addCol('Obec', 18, 'municipality_name', 'string', false);
-        $section->addCol('Katastrální území', 20, 'p.cadastral_area');
+        $section->addCol('Katastrální území', 20, 'p.cadastral_area', 'string', true, 'p.cadastral_area');
         $section->addCol('Parcela', 8, 'parcel', 'string', false);
         $section->addCol('LV', 6, 'lv', 'string', false);
         $section->addCol('Druh pozemku', 14, 'land_type', 'string', false);
-        $section->addCol('Výměra', 9, 'p.area_m2', 'area');
+        $section->addCol('Výměra', 9, 'p.area_m2', 'area', true, 'p.area_m2');
         $section->addCol('Vlastníci', 25, 'owners_html', 'html', false);
 
         $section->addFilter('municipality', 'Obec', 'autocomplete', 'm.name', FilterMatch::LikeContains);

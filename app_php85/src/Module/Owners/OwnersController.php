@@ -18,6 +18,7 @@ use App\Http\StreamResponse;
 use App\Infrastructure\PdoDatabase;
 use App\Repository\OwnerRepository;
 use App\Support\AppLog;
+use App\Support\Csrf;
 use App\Support\Flash;
 use App\Support\Format;
 
@@ -30,6 +31,9 @@ final class OwnersController
     ) {
     }
 
+    /**
+     * Routes owners module: url=owners (list), owners/detail, owners/edit, owners/export.
+     */
     public function handle(Request $request, string $action): Response
     {
         return match ($action) {
@@ -54,7 +58,7 @@ final class OwnersController
             $section->addCol('V obci', 10, 'in_municipality', 'html', false);
         }
         $section->addCol('Termín oslovení', 10, 'duedate_html', 'html', false);
-        $section->addCol('Založeno', 12, 'o.created_at', 'datetime');
+        $section->addCol('Založeno', 12, 'o.created_at', 'datetime', true, 'o.created_at');
 
         $content = '<h1>Vlastníci pozemků</h1>';
         $content .= Flash::show();
@@ -71,14 +75,28 @@ final class OwnersController
     {
         $id = (int) $request->query('id', 0);
 
-        if ($request->query('delete_note') !== null) {
-            $this->owners->deleteNote((int) $request->query('delete_note'));
-            Flash::set('Poznámka byla smazána.');
+        if ($request->isPost() && $request->post('action') === 'delete_note') {
+            $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
+            if ($csrfRedirect !== null) {
+                return $csrfRedirect;
+            }
+
+            $noteId = (int) $request->post('note_id', 0);
+            $deleted = $this->owners->deleteNoteForOwner($noteId, $id);
+            Flash::set(
+                $deleted ? 'Poznámka byla smazána.' : 'Poznámku se nepodařilo smazat.',
+                $deleted ? FlashLevel::Ok : FlashLevel::Error,
+            );
 
             return new RedirectResponse('index.php?url=owners/detail&id=' . $id . '#notes');
         }
 
         if ($request->isPost() && $request->post('action') === 'add_note') {
+            $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
+            if ($csrfRedirect !== null) {
+                return $csrfRedirect;
+            }
+
             $note = trim((string) $request->post('note', ''));
             if ($note === '') {
                 Flash::set('Poznámka nesmí být prázdná.', FlashLevel::Error);
@@ -147,6 +165,11 @@ final class OwnersController
         $errors = [];
 
         if ($request->isPost()) {
+            $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
+            if ($csrfRedirect !== null) {
+                return $csrfRedirect;
+            }
+
             $merged = [
                 'type' => $ownerRow['type'],
                 'title' => trim((string) $request->post('title', '')),
@@ -289,5 +312,16 @@ final class OwnersController
                 );
             },
         );
+    }
+
+    private function rejectUnlessValidCsrf(Request $request, int $ownerId): ?RedirectResponse
+    {
+        if (Csrf::validate($request->post('_csrf'))) {
+            return null;
+        }
+
+        Flash::set('Neplatný bezpečnostní token. Zkuste to prosím znovu.', FlashLevel::Error);
+
+        return new RedirectResponse('index.php?url=owners/detail&id=' . $ownerId);
     }
 }

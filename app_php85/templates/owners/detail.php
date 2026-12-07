@@ -2,6 +2,7 @@
 
 use App\Domain\Owner\OwnerDetailPage;
 use App\Domain\OwnerType;
+use App\Support\Csrf;
 use App\Support\Format;
 use App\Support\Str;
 
@@ -84,6 +85,7 @@ $owner = $page->owner;
 <h2 id="notes">Poznámky (<?php echo count($page->notes) ?>)</h2>
 
 <form method="post" action="index.php?url=owners/detail&amp;id=<?php echo $page->id ?>" class="note_form">
+  <?php echo Csrf::hiddenField() ?>
   <input type="hidden" name="action" value="add_note">
   <textarea name="note" rows="3" placeholder="Nová poznámka…"></textarea>
   <button type="submit">Přidat poznámku</button>
@@ -97,7 +99,12 @@ $owner = $page->owner;
   <div class="note">
     <div class="note_head">
       <b><?php echo Str::h($n->createdBy) ?></b>, <?php echo Format::datetime($n->createdAt) ?>
-      <a href="index.php?url=owners/detail&amp;id=<?php echo $page->id ?>&amp;delete_note=<?php echo $n->id ?>" class="delete" data-confirm="Opravdu smazat poznámku?">smazat</a>
+      <form method="post" action="index.php?url=owners/detail&amp;id=<?php echo $page->id ?>" class="note_delete_form">
+        <?php echo Csrf::hiddenField() ?>
+        <input type="hidden" name="action" value="delete_note">
+        <input type="hidden" name="note_id" value="<?php echo (int) $n->id ?>">
+        <button type="submit" class="delete" data-confirm="Opravdu smazat poznámku?">smazat</button>
+      </form>
     </div>
     <div class="note_text"><?php echo nl2br(Str::h($n->note)) ?></div>
   </div>

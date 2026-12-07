@@ -8,6 +8,7 @@ use App\Config\AppSettings;
 use App\Support\AppLog;
 use PDO;
 use PDOException;
+use Pdo\Mysql;
 
 final class PdoDatabase
 {
@@ -34,7 +35,7 @@ final class PdoDatabase
         $dsn = 'mysql:host=' . $this->settings->dbHost . ';dbname=' . $this->settings->dbName . ';charset=utf8mb4';
 
         $options = [
-            PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_czech_ci, SESSION sql_mode = ''",
+            Mysql::ATTR_INIT_COMMAND => "SET NAMES utf8mb4 COLLATE utf8mb4_czech_ci, SESSION sql_mode = ''",
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ];
