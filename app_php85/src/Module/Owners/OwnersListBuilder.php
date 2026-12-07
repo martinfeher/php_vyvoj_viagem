@@ -59,24 +59,26 @@ final class OwnersListBuilder
         $section->setSearch(['o.last_name', 'o.first_name'], $search);
         $section->setSortBy("CONCAT(o.last_name, ' ', o.first_name)", 'asc');
 
-        $section->setBatchEnricher(function (array $rows, DataTable $table): array {
-            $ids = array_map(fn (array $r) => (int) $r['id'], $rows);
-            $counts = $this->owners->parcelCountsForOwners($ids);
-            $inMun = [];
-            if ($table->hasFilter('municipality')) {
-                $inMun = $this->owners->parcelsInMunicipalityForOwners($ids, $table->getFilterValue('municipality'));
-            }
+        if (!$forExport) {
+            $section->setBatchEnricher(function (array $rows, DataTable $table): array {
+                $ids = array_map(fn (array $r) => (int) $r['id'], $rows);
+                $counts = $this->owners->parcelCountsForOwners($ids);
+                $inMun = [];
+                if ($table->hasFilter('municipality')) {
+                    $inMun = $this->owners->parcelsInMunicipalityForOwners($ids, $table->getFilterValue('municipality'));
+                }
 
-            foreach ($rows as $i => $r) {
-                $id = (int) $r['id'];
-                $rows[$i]['parcel_count'] = $counts[$id] ?? 0;
-                $rows[$i]['_in_municipality'] = $inMun[$id] ?? null;
-            }
+                foreach ($rows as $i => $r) {
+                    $id = (int) $r['id'];
+                    $rows[$i]['parcel_count'] = $counts[$id] ?? 0;
+                    $rows[$i]['_in_municipality'] = $inMun[$id] ?? null;
+                }
 
-            return $rows;
-        });
+                return $rows;
+            });
 
-        $section->setRowShowFunction([$this, 'formatRow']);
+            $section->setRowShowFunction([$this, 'formatRow']);
+        }
 
         return $section;
     }

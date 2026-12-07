@@ -240,11 +240,6 @@ final class OwnersController
         $section = $builder->build(null, true);
         $section->setLimit(AppSettings::EXPORT_LIMIT);
 
-        $rows = $section->getRows(false);
-        if ($rows === false) {
-            $rows = [];
-        }
-
         $filename = 'vlastnici_' . date('Ymd_Hi') . '.csv';
         $user = $request->sessionUser($this->settings::APP_USER);
         $queryString = $request->queryString();
@@ -256,18 +251,27 @@ final class OwnersController
                 'Content-Disposition' => 'attachment; filename="' . $filename . '"',
                 'Cache-Control' => 'no-cache',
             ],
-            function () use ($rows, $user, $queryString, $includeAll): void {
+            function () use ($section, $user, $queryString, $includeAll): void {
                 $out = fopen('php://output', 'w');
                 if ($out === false) {
                     return;
                 }
 
                 fwrite($out, "\xEF\xBB\xBF");
-                fputcsv($out, ['Export vlastníků', date('d.m.Y H:i'), $user], ';');
+                $writeCsvRow = static function ($handle, array $fields): void {
+                    fputcsv($handle, $fields, ';', '"', '\\');
+                };
+
+                $writeCsvRow($out, ['Export vlastníků', date('d.m.Y H:i'), $user]);
 
                 $head = ['ID', 'Typ', 'Titul', 'Jméno', 'Příjmení / název', 'Datum narození', 'IČO', 'Ulice', 'PSČ', 'Město',
                     'Obec (KN)', 'Telefon', 'E-mail', 'Termín oslovení', 'Založeno'];
-                fputcsv($out, $head, ';');
+                $writeCsvRow($out, $head);
+
+                $rows = $section->getRows(false);
+                if ($rows === false) {
+                    $rows = [];
+                }
 
                 $skipped = 0;
                 $exported = 0;
@@ -302,13 +306,13 @@ final class OwnersController
                         date('d.m.Y H:i', strtotime((string) $r['created_at'])),
                     ];
 
-                    fputcsv($out, $line, ';');
+                    $writeCsvRow($out, $line);
                     $exported++;
                 }
 
                 if ($skipped) {
-                    fputcsv($out, [], ';');
-                    fputcsv($out, ['Vynecháno ' . $skipped . ' vlastníků se zákazem oslovení.'], ';');
+                    $writeCsvRow($out, []);
+                    $writeCsvRow($out, ['Vynecháno ' . $skipped . ' vlastníků se zákazem oslovení.']);
                 }
 
                 fclose($out);

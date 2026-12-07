@@ -387,7 +387,9 @@ final class DataTable
             return $this->exportUrl;
         }
 
-        return $this->exportUrl . '&amp;' . Str::h(http_build_query($params));
+        $separator = str_contains($this->exportUrl, '?') ? '&' : '?';
+
+        return Str::h($this->exportUrl . $separator . http_build_query($params));
     }
 
     private function showInfo(): string
