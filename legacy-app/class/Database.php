@@ -29,6 +29,7 @@ class Database
   var $pdo;
   var $bind_params = array();
   var $query_count = 0;
+  var $query_log = array();
 
   function connect()
   {
@@ -115,6 +116,15 @@ class Database
     if ($time > 2)
     {
       app_log('slow_query.log', round($time, 3) . 's ' . preg_replace('/\s+/', ' ', $sql));
+    }
+
+    if (function_exists('dev_console_enabled') && dev_console_enabled())
+    {
+      $this->query_log[] = array(
+        'sql' => $sql,
+        'time_ms' => $time * 1000,
+        'params' => $params,
+      );
     }
 
     if (stripos(ltrim($sql), 'insert') === 0)

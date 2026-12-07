@@ -29,4 +29,14 @@ define('REPORT_DIR', ROOT . '/reports');
 define('REPORT_PING_URL', 'http://reporting.invalid/api/ping');
 define('REPORT_UPLOAD_URL', 'http://reporting.invalid/api/upload');
 
+function dev_console_enabled()
+{
+  $env = getenv('APP_DEBUG');
+  if ($env !== false)
+  {
+    return filter_var($env, FILTER_VALIDATE_BOOLEAN);
+  }
+  return DEBUG;
+}
+
 require_once ROOT . '/includes/loader.php';

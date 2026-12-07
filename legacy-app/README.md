@@ -14,13 +14,13 @@ docker compose up -d
 
 První spuštění trvá déle: stáhnou se image, sestaví se PHP kontejnery a databáze si vygeneruje testovací data (6 250 obcí, 500 000 vlastníků, 800 000 parcel, 1 200 000 vlastnických vztahů). Příkaz počká, až bude databáze připravená. Samotné generování dat trvá podle stroje zhruba 0,5 až 2 minuty, stažení a sestavení image při prvním startu několik minut navíc.
 
-| Služba | Adresa |
+| Služba | Adresa / kód |
 | --- | --- |
-| Aplikace na PHP 7.4 | http://localhost:8074 |
-| Aplikace na PHP 8.5 | http://localhost:8085 |
+| Aplikace na PHP 7.4 | http://localhost:8074 — `legacy-app/` |
+| Aplikace na PHP 8.5 | http://localhost:8085 — `app_php85/` |
 | MariaDB | `localhost:33061`, databáze `legacy_crm`, uživatel `crm` / heslo `crm` |
 
-Obě PHP služby používají stejný kód (adresář projektu je do kontejnerů připojený), takže úpravy se projeví bez restartu.
+Úpravy v jednom adresáři se projeví bez restartu příslušné služby.
 
 Noční report (v provozu ho spouští cron):
 

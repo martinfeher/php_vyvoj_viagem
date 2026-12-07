@@ -32,20 +32,22 @@ services:
       - ./:/var/www/html
     environment:
       DB_HOST: db
+      APP_DEBUG: "true"
     depends_on:
       db:
         condition: service_healthy
 
   php85:
     build:
-      context: .
+      context: ../app_php85
       dockerfile: docker/php85/Dockerfile
     ports:
       - "8085:80"
     volumes:
-      - ./:/var/www/html
+      - ../app_php85:/var/www/html
     environment:
       DB_HOST: db
+      APP_DEBUG: "true"
     depends_on:
       db:
         condition: service_healthy

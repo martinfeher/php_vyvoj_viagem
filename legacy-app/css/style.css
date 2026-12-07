@@ -76,6 +76,112 @@ a:hover {
   font-size: 11px;
 }
 
+#dev-console {
+  position: fixed;
+  bottom: 0;
+  right: 0;
+  z-index: 1000;
+  max-width: min(520px, 100vw);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #e8eef3;
+  background: rgba(36, 56, 77, 0.95);
+  border-top-left-radius: 4px;
+  border-left: 3px solid #4a9fd4;
+  box-shadow: 0 -1px 8px rgba(0, 0, 0, 0.2);
+  border-radius: 9px;
+}
+
+#dev-console > summary {
+  display: block;
+  padding: 6px 10px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+#dev-console > summary::-webkit-details-marker {
+  display: none;
+}
+
+#dev-console[open] > summary {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+#dev-console-panel {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 8px 10px 10px;
+}
+
+.dev-console-empty {
+  margin: 0;
+  color: #b8c5d0;
+}
+
+.dev-console-queries {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-console-query {
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
+}
+
+.dev-console-query:nth-child(even) {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.dev-console-query--slow {
+  outline: 1px solid rgba(224, 122, 60, 0.65);
+}
+
+.dev-console-query-meta {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 4px;
+  color: #9eb4c8;
+}
+
+.dev-console-query-num {
+  font-weight: bold;
+  color: #4a9fd4;
+}
+
+.dev-console-query-time {
+  color: #c5d4e0;
+}
+
+.dev-console-sql {
+  margin: 0;
+  padding: 6px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #f0f4f8;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 2px;
+}
+
+.dev-console-params {
+  display: block;
+  margin-top: 4px;
+  padding: 4px 6px;
+  font-family: Consolas, Monaco, monospace;
+  font-size: 10px;
+  color: #b8d4a8;
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 h1 {
   margin: 0 0 14px;
   font-size: 20px;
