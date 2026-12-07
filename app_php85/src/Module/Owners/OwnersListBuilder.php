@@ -11,6 +11,7 @@ use App\Listing\DataTable;
 use App\Listing\FilterMatch;
 use App\Repository\OwnerRepository;
 use App\Support\Format;
+use App\Support\Http;
 use App\Support\Str;
 
 final class OwnersListBuilder
@@ -32,8 +33,9 @@ final class OwnersListBuilder
         $section->setItemName('vlastníků');
         $section->setTable('owners o');
         $section->setTableId('id');
-        $section->setDetailUrl('index.php?url=owners/detail&amp;id=');
-        $section->setExportUrl('index.php?url=owners/export');
+        $section->setFormAction(Http::to('/owners'));
+        $section->setDetailUrl('/owners/');
+        $section->setExportUrl(Http::to('/owners/export'));
         $section->addSelect('o.*');
 
         $section->addFilter('municipality', 'Obec', 'autocomplete', 'm.name', FilterMatch::LikeContains);
@@ -85,7 +87,7 @@ final class OwnersListBuilder
      */
     public function formatRow(array $r, DataTable $section): array
     {
-        $html = '<a href="index.php?url=owners/detail&amp;id=' . $r['id'] . '">' . Str::h(Format::ownerName($r)) . '</a>';
+        $html = '<a href="' . Str::h(Http::to('/owners/' . $r['id'])) . '">' . Str::h(Format::ownerName($r)) . '</a>';
         if (($r['do_not_contact'] ?? '') === '1') {
             $html .= ' <span class="badge badge_red">neoslovovat</span>';
         }

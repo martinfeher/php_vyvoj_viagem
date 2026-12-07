@@ -49,14 +49,14 @@ final class DataTableOrderByTest extends TestCase
     {
         $settings = AppSettings::load(dirname(__DIR__));
         $db = new PdoDatabase($settings);
-        $baseQuery = array_merge(['url' => 'owners'], $query);
         $request = new Request(
-            query: $baseQuery,
+            query: $query,
             post: [],
             method: 'GET',
-            requestUri: '/index.php?' . http_build_query($baseQuery),
+            requestUri: '/owners?' . http_build_query($query),
             remoteAddr: '127.0.0.1',
-            queryString: http_build_query($baseQuery),
+            queryString: http_build_query($query),
+            path: '/owners',
         );
 
         return new DataTable($db, $request, AppSettings::LIST_LIMIT, 'owners');

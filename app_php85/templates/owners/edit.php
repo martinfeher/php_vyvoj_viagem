@@ -3,11 +3,12 @@
 use App\Domain\Owner\OwnerEditForm;
 use App\Domain\OwnerType;
 use App\Support\Csrf;
+use App\Support\Http;
 use App\Support\Str;
 
 /** @var OwnerEditForm $form */
 ?>
-<p class="back"><a href="index.php?url=owners/detail&amp;id=<?php echo $form->id ?>">‹ zpět na detail</a></p>
+<p class="back"><a href="<?php echo Str::h(Http::to('/owners/' . $form->id)) ?>">‹ zpět na detail</a></p>
 
 <h1>Úprava vlastníka</h1>
 
@@ -15,7 +16,7 @@ use App\Support\Str;
   <div class="flash flash_error"><?php echo Str::h($e) ?></div>
 <?php } ?>
 
-<form method="post" action="index.php?url=owners/edit&amp;id=<?php echo $form->id ?>" class="edit_form">
+<form method="post" action="<?php echo Str::h(Http::to('/owners/' . $form->id . '/edit')) ?>" class="edit_form">
   <?php echo Csrf::hiddenField() ?>
   <table class="detail">
 <?php if ($form->type === OwnerType::Company) { ?>

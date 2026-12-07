@@ -4,6 +4,8 @@ use App\Config\AppSettings;
 use App\Support\Str;
 
 /** @var AppSettings $settings */
+/** @var array<string, string> $menuPaths */
+$menuPaths = $menuPaths ?? [];
 ?>
 <!DOCTYPE html>
 <html lang="cs">
@@ -16,10 +18,12 @@ use App\Support\Str;
 <body>
 
 <div id="header">
-  <a href="index.php" class="logo"><?php echo AppSettings::APP_NAME ?></a>
+  <a href="/" class="logo"><?php echo AppSettings::APP_NAME ?></a>
   <ul id="menu">
-<?php foreach ($menu as $key => $title) { ?>
-    <li<?php if ($key === $url1) echo ' class="active"' ?>><a href="index.php?url=<?php echo Str::h($key) ?>"><?php echo Str::h($title) ?></a></li>
+<?php foreach ($menu as $key => $title) {
+    $href = $menuPaths[$key] ?? '/' . $key;
+    ?>
+    <li<?php if ($key === $url1) echo ' class="active"' ?>><a href="<?php echo Str::h($href) ?>"><?php echo Str::h($title) ?></a></li>
 <?php } ?>
   </ul>
   <span class="user">Přihlášen: <b><?php echo Str::h($_SESSION['user'] ?? AppSettings::APP_USER) ?></b></span>

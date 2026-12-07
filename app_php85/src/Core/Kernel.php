@@ -5,19 +5,29 @@ declare(strict_types=1);
 namespace App\Core;
 
 use App\Config\AppSettings;
+use App\Config\NavMenu;
 use App\Http\HtmlResponse;
+use App\Http\MatchResult;
+use App\Http\MethodNotAllowedResponse;
 use App\Http\Request;
 use App\Http\Response;
+use App\Http\Router;
 use App\Infrastructure\PdoDatabase;
 use App\Support\AppLog;
+use App\Support\LegacyUrl;
 use App\Support\SecurityHeaders;
+use App\Http\RedirectResponse;
 
 final class Kernel
 {
+    private readonly Router $router;
+
     public function __construct(
         private readonly Container $container,
         private readonly AppSettings $settings,
     ) {
+        require_once dirname(__DIR__) . '/routes.php';
+        $this->router = appRoutes($this->container);
     }
 
     public function run(): void
@@ -57,45 +67,41 @@ final class Kernel
 
         AppLog::access($request->requestUri(), $request->sessionUser($this->settings::APP_USER), $request->remoteAddr(), $db);
 
-        $url = trim((string) $request->query('url', ''), '/');
-        $parts = $url !== '' ? explode('/', $url) : [];
-        $module = $parts[0] ?? 'dashboard';
-        $action = $parts[1] ?? '';
-
-        // JSON endpoints (index.php?url=ajax/…); skip HTML layout.
-        if ($module === 'ajax') {
-            $response = $this->container->ajaxController()->handle($request, $action);
+        $legacyTarget = LegacyUrl::toPath($request);
+        if ($legacyTarget !== null) {
             SecurityHeaders::send();
-            $response->send();
+            (new RedirectResponse($legacyTarget))->send();
+
             return;
         }
 
-        $menu = [
-            'dashboard' => 'Přehled',
-            'owners' => 'Vlastníci',
-            'parcels' => 'Parcely',
-            'municipalities' => 'Obce',
-        ];
+        $match = $this->router->dispatch($request->method(), $request->path());
 
-        if (!isset($menu[$module])) {
+        if ($match->status === MatchResult::STATUS_NOT_FOUND) {
             $response = new HtmlResponse(
                 'Stránka nenalezena',
-                '<h1>Stránka nenalezena</h1><p><a href="index.php">Zpět na přehled</a></p>',
+                '<h1>Stránka nenalezena</h1><p><a href="/">Zpět na přehled</a></p>',
             );
-            $this->sendPageResponse($response, $menu, $module, $timeStart, $db);
+            $this->sendPageResponse($response, '', $timeStart, $db, is404: true);
+
             return;
         }
 
-        // First path segment → module controller; second segment → action inside that module.
-        $response = match ($module) {
-            'dashboard' => $this->container->dashboardController()->handle($request, $action),
-            'owners' => $this->container->ownersController()->handle($request, $action),
-            'parcels' => $this->container->parcelsController()->handle($request, $action),
-            'municipalities' => $this->container->municipalitiesController()->handle($request, $action),
-        };
+        if ($match->status === MatchResult::STATUS_METHOD_NOT_ALLOWED) {
+            SecurityHeaders::send();
+            (new MethodNotAllowedResponse($match->allowedMethods))->send();
 
-        if ($response instanceof HtmlResponse && $response->wrapInLayout) {
-            $this->sendPageResponse($response, $menu, $module, $timeStart, $db);
+            return;
+        }
+
+        $response = $this->router->invoke($match, $request);
+
+        $wrapLayout = (bool) ($match->options['wrapLayout'] ?? true);
+        $menuKey = (string) ($match->options['menuKey'] ?? '');
+
+        if ($response instanceof HtmlResponse && $response->wrapInLayout && $wrapLayout) {
+            $this->sendPageResponse($response, $menuKey, $timeStart, $db);
+
             return;
         }
 
@@ -103,21 +109,21 @@ final class Kernel
         $response->send();
     }
 
-    /** @param array<string, string> $menu */
     private function sendPageResponse(
         HtmlResponse $response,
-        array $menu,
-        string $url1,
+        string $menuKey,
         float $timeStart,
         PdoDatabase $db,
+        bool $is404 = false,
     ): void {
-        http_response_code($response->title === 'Stránka nenalezena' ? 404 : 200);
+        http_response_code($is404 || $response->title === 'Stránka nenalezena' ? 404 : 200);
         SecurityHeaders::send();
 
         echo View::render('layout/page', [
             'pageTitle' => $response->title,
-            'menu' => $menu,
-            'url1' => $url1,
+            'menu' => NavMenu::labels(),
+            'menuPaths' => NavMenu::paths(),
+            'url1' => $menuKey,
             'content' => $response->content,
             'timeStart' => $timeStart,
             'db' => $db,

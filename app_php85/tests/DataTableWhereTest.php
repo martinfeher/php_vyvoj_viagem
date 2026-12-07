@@ -19,15 +19,15 @@ final class DataTableWhereTest extends TestCase
         $db = new PdoDatabase($settings);
         $request = new Request(
             query: [
-                'url' => 'owners',
                 'f_type' => 'F',
                 'search' => 'Novák',
             ],
             post: [],
             method: 'GET',
-            requestUri: '/index.php?url=owners',
+            requestUri: '/owners?f_type=F&search=Novák',
             remoteAddr: '127.0.0.1',
-            queryString: 'url=owners&f_type=F&search=Novák',
+            queryString: 'f_type=F&search=Novák',
+            path: '/owners',
         );
 
         $table = new DataTable($db, $request, AppSettings::LIST_LIMIT, 'owners');

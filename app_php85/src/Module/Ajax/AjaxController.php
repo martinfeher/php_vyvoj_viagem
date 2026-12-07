@@ -16,15 +16,7 @@ final class AjaxController
     ) {
     }
 
-    public function handle(Request $request, string $action): Response
-    {
-        return match ($action) {
-            'municipalities' => $this->municipalities($request),
-            default => new JsonResponse([], 404),
-        };
-    }
-
-    private function municipalities(Request $request): JsonResponse
+    public function municipalities(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q', ''));
         $rows = $this->municipalities->autocomplete($q);

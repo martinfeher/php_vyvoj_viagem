@@ -10,6 +10,7 @@ use App\Http\HtmlResponse;
 use App\Http\Request;
 use App\Http\Response;
 use App\Infrastructure\PdoDatabase;
+use App\Support\Http;
 
 final class DashboardController
 {
@@ -19,12 +20,8 @@ final class DashboardController
     ) {
     }
 
-    public function handle(Request $request, string $action): Response
+    public function index(Request $request): Response
     {
-        if ($action !== '') {
-            return new HtmlResponse('Přehled', '<h1>Stránka nenalezena</h1>');
-        }
-
         $row = $this->db->queryOneResult(
             'SELECT
                 (SELECT COUNT(*) FROM owners) AS owners_cnt,
@@ -34,10 +31,10 @@ final class DashboardController
         );
 
         $stats = [
-            ['title' => 'Vlastníci', 'value' => (int) ($row['owners_cnt'] ?? 0), 'url' => 'index.php?url=owners'],
-            ['title' => 'Parcely', 'value' => (int) ($row['parcels_cnt'] ?? 0), 'url' => ''],
+            ['title' => 'Vlastníci', 'value' => (int) ($row['owners_cnt'] ?? 0), 'url' => Http::to('/owners')],
+            ['title' => 'Parcely', 'value' => (int) ($row['parcels_cnt'] ?? 0), 'url' => Http::to('/parcels')],
             ['title' => 'Vlastnické vztahy', 'value' => (int) ($row['ownerships_cnt'] ?? 0), 'url' => ''],
-            ['title' => 'Obce', 'value' => (int) ($row['municipalities_cnt'] ?? 0), 'url' => 'index.php?url=municipalities'],
+            ['title' => 'Obce', 'value' => (int) ($row['municipalities_cnt'] ?? 0), 'url' => Http::to('/municipalities')],
         ];
 
         $notes = $this->db->queryResult(

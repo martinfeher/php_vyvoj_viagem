@@ -17,18 +17,22 @@ final class Request
         private string $requestUri,
         private string $remoteAddr,
         private string $queryString,
+        private string $path,
     ) {
     }
 
     public static function fromGlobals(): self
     {
+        $requestUri = $_SERVER['REQUEST_URI'] ?? '/';
+
         return new self(
             query: $_GET,
             post: $_POST,
             method: $_SERVER['REQUEST_METHOD'] ?? 'GET',
-            requestUri: $_SERVER['REQUEST_URI'] ?? '/',
+            requestUri: $requestUri,
             remoteAddr: $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
             queryString: $_SERVER['QUERY_STRING'] ?? '',
+            path: Router::normalizePath($requestUri),
         );
     }
 
@@ -55,6 +59,11 @@ final class Request
     public function requestUri(): string
     {
         return $this->requestUri;
+    }
+
+    public function path(): string
+    {
+        return $this->path;
     }
 
     public function remoteAddr(): string

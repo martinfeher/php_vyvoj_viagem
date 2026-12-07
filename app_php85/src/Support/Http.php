@@ -9,12 +9,32 @@ use App\Http\Request;
 final class Http
 {
     /**
-     * @param array<string, mixed> $params
-     * @param array<string, mixed>|null $baseQuery
+     * @param array<string, mixed> $query
      */
-    public static function url(array $params = [], ?array $baseQuery = null, bool $keepCurrent = false): string
+    public static function to(string $path, array $query = [], string $fragment = ''): string
     {
-        $query = $keepCurrent && $baseQuery !== null ? $baseQuery : [];
+        $path = '/' . trim($path, '/');
+        if ($path === '/') {
+            $path = '/';
+        }
+
+        $url = $path;
+        if ($query !== []) {
+            $url .= '?' . http_build_query($query);
+        }
+        if ($fragment !== '') {
+            $url .= '#' . ltrim($fragment, '#');
+        }
+
+        return $url;
+    }
+
+    /**
+     * @param array<string, mixed|null> $params
+     */
+    public static function urlFor(Request $request, array $params = [], bool $keepCurrent = false): string
+    {
+        $query = $keepCurrent ? self::listQueryParams($request->queryAll()) : [];
         foreach ($params as $key => $val) {
             if ($val === null) {
                 unset($query[$key]);
@@ -23,18 +43,17 @@ final class Http
             }
         }
 
-        if ($query === []) {
-            return 'index.php';
-        }
-
-        return 'index.php?' . http_build_query($query);
+        return self::to($request->path(), $query);
     }
 
     /**
-     * @param array<string, mixed|null> $params
+     * @param array<string, mixed> $query
+     * @return array<string, mixed>
      */
-    public static function urlFor(Request $request, array $params = [], bool $keepCurrent = false): string
+    public static function listQueryParams(array $query): array
     {
-        return self::url($params, $request->queryAll(), $keepCurrent);
+        unset($query['url'], $query['id']);
+
+        return $query;
     }
 }

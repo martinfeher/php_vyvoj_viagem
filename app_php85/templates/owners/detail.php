@@ -4,6 +4,7 @@ use App\Domain\Owner\OwnerDetailPage;
 use App\Domain\OwnerType;
 use App\Support\Csrf;
 use App\Support\Format;
+use App\Support\Http;
 use App\Support\Str;
 
 /** @var OwnerDetailPage $page */
@@ -11,7 +12,7 @@ $owner = $page->owner;
 ?>
 <p class="back">
   <a href="javascript:history.back()">‹ zpět</a>
-  <a href="index.php?url=owners/edit&amp;id=<?php echo $page->id ?>" class="button edit">Upravit údaje</a>
+  <a href="<?php echo Str::h(Http::to('/owners/' . $page->id . '/edit')) ?>" class="button edit">Upravit údaje</a>
 </p>
 
 <h1>
@@ -84,9 +85,8 @@ $owner = $page->owner;
 
 <h2 id="notes">Poznámky (<?php echo count($page->notes) ?>)</h2>
 
-<form method="post" action="index.php?url=owners/detail&amp;id=<?php echo $page->id ?>" class="note_form">
+<form method="post" action="<?php echo Str::h(Http::to('/owners/' . $page->id . '/notes')) ?>" class="note_form">
   <?php echo Csrf::hiddenField() ?>
-  <input type="hidden" name="action" value="add_note">
   <textarea name="note" rows="3" placeholder="Nová poznámka…"></textarea>
   <button type="submit">Přidat poznámku</button>
 </form>
@@ -99,10 +99,8 @@ $owner = $page->owner;
   <div class="note">
     <div class="note_head">
       <b><?php echo Str::h($n->createdBy) ?></b>, <?php echo Format::datetime($n->createdAt) ?>
-      <form method="post" action="index.php?url=owners/detail&amp;id=<?php echo $page->id ?>" class="note_delete_form">
+      <form method="post" action="<?php echo Str::h(Http::to('/owners/' . $page->id . '/notes/' . $n->id . '/delete')) ?>" class="note_delete_form">
         <?php echo Csrf::hiddenField() ?>
-        <input type="hidden" name="action" value="delete_note">
-        <input type="hidden" name="note_id" value="<?php echo (int) $n->id ?>">
         <button type="submit" class="delete" data-confirm="Opravdu smazat poznámku?">smazat</button>
       </form>
     </div>

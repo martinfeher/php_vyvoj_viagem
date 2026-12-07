@@ -21,6 +21,8 @@ use App\Support\AppLog;
 use App\Support\Csrf;
 use App\Support\Flash;
 use App\Support\Format;
+use App\Support\Http;
+use App\Support\Str;
 
 final class OwnersController
 {
@@ -31,20 +33,7 @@ final class OwnersController
     ) {
     }
 
-    /**
-     * Routes owners module: url=owners (list), owners/detail, owners/edit, owners/export.
-     */
-    public function handle(Request $request, string $action): Response
-    {
-        return match ($action) {
-            'detail' => $this->detail($request),
-            'edit' => $this->edit($request),
-            'export' => $this->export($request),
-            default => $this->list($request),
-        };
-    }
-
-    private function list(Request $request): HtmlResponse
+    public function list(Request $request): HtmlResponse
     {
         $builder = new OwnersListBuilder($this->db, $this->owners, $request, $this->settings);
         $section = $builder->build();
@@ -71,51 +60,8 @@ final class OwnersController
         return new HtmlResponse('Vlastníci', $content);
     }
 
-    private function detail(Request $request): Response
+    public function show(Request $request, int $id): Response
     {
-        $id = (int) $request->query('id', 0);
-
-        if ($request->isPost() && $request->post('action') === 'delete_note') {
-            $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
-            if ($csrfRedirect !== null) {
-                return $csrfRedirect;
-            }
-
-            $noteId = (int) $request->post('note_id', 0);
-            $deleted = $this->owners->deleteNoteForOwner($noteId, $id);
-            Flash::set(
-                $deleted ? 'Poznámka byla smazána.' : 'Poznámku se nepodařilo smazat.',
-                $deleted ? FlashLevel::Ok : FlashLevel::Error,
-            );
-
-            return new RedirectResponse('index.php?url=owners/detail&id=' . $id . '#notes');
-        }
-
-        if ($request->isPost() && $request->post('action') === 'add_note') {
-            $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
-            if ($csrfRedirect !== null) {
-                return $csrfRedirect;
-            }
-
-            $note = trim((string) $request->post('note', ''));
-            if ($note === '') {
-                Flash::set('Poznámka nesmí být prázdná.', FlashLevel::Error);
-            } else {
-                $ok = $this->owners->addNote([
-                    'owner_id' => $id,
-                    'note' => $note,
-                    'created_by' => $request->sessionUser($this->settings::APP_USER),
-                    'created_at' => date('Y-m-d H:i:s'),
-                ]);
-                Flash::set(
-                    $ok ? 'Poznámka byla uložena.' : 'Poznámku se nepodařilo uložit.',
-                    $ok ? FlashLevel::Ok : FlashLevel::Error,
-                );
-            }
-
-            return new RedirectResponse('index.php?url=owners/detail&id=' . $id . '#notes');
-        }
-
         $owner = $this->owners->fetchOwnerDetail($id);
         if ($owner === null) {
             return new HtmlResponse(
@@ -151,69 +97,130 @@ final class OwnersController
         );
     }
 
-    private function edit(Request $request): Response
+    public function addNote(Request $request, int $id): Response
     {
-        $id = (int) $request->query('id', 0);
+        $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
+        if ($csrfRedirect !== null) {
+            return $csrfRedirect;
+        }
+
+        $note = trim((string) $request->post('note', ''));
+        if ($note === '') {
+            Flash::set('Poznámka nesmí být prázdná.', FlashLevel::Error);
+        } else {
+            $ok = $this->owners->addNote([
+                'owner_id' => $id,
+                'note' => $note,
+                'created_by' => $request->sessionUser($this->settings::APP_USER),
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
+            Flash::set(
+                $ok ? 'Poznámka byla uložena.' : 'Poznámku se nepodařilo uložit.',
+                $ok ? FlashLevel::Ok : FlashLevel::Error,
+            );
+        }
+
+        return new RedirectResponse(Http::to('/owners/' . $id, [], '#notes'));
+    }
+
+    public function deleteNote(Request $request, int $id, int $noteId): Response
+    {
+        $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
+        if ($csrfRedirect !== null) {
+            return $csrfRedirect;
+        }
+
+        $deleted = $this->owners->deleteNoteForOwner($noteId, $id);
+        Flash::set(
+            $deleted ? 'Poznámka byla smazána.' : 'Poznámku se nepodařilo smazat.',
+            $deleted ? FlashLevel::Ok : FlashLevel::Error,
+        );
+
+        return new RedirectResponse(Http::to('/owners/' . $id, [], '#notes'));
+    }
+
+    public function showEditForm(Request $request, int $id): Response
+    {
         $ownerRow = $this->db->getById($id, 'owners');
         if ($ownerRow === null) {
             return new HtmlResponse(
                 'Vlastník nenalezen',
-                '<h1>Vlastník nenalezen</h1><p><a href="index.php?url=owners">Zpět na výpis vlastníků</a></p>',
+                '<h1>Vlastník nenalezen</h1><p><a href="' . Str::h('/owners') . '">Zpět na výpis vlastníků</a></p>',
             );
+        }
+
+        $form = OwnerEditForm::fromRow($ownerRow, $id, []);
+
+        return new HtmlResponse(
+            'Úprava – ' . Format::ownerName([
+                'type' => $form->type->value,
+                'title' => $form->title,
+                'first_name' => $form->firstName,
+                'last_name' => $form->lastName,
+            ]),
+            View::render('owners/edit', ['form' => $form]),
+        );
+    }
+
+    public function update(Request $request, int $id): Response
+    {
+        $ownerRow = $this->db->getById($id, 'owners');
+        if ($ownerRow === null) {
+            return new HtmlResponse(
+                'Vlastník nenalezen',
+                '<h1>Vlastník nenalezen</h1><p><a href="' . Str::h('/owners') . '">Zpět na výpis vlastníků</a></p>',
+            );
+        }
+
+        $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
+        if ($csrfRedirect !== null) {
+            return $csrfRedirect;
         }
 
         $errors = [];
 
-        if ($request->isPost()) {
-            $csrfRedirect = $this->rejectUnlessValidCsrf($request, $id);
-            if ($csrfRedirect !== null) {
-                return $csrfRedirect;
-            }
+        $merged = [
+            'type' => $ownerRow['type'],
+            'title' => trim((string) $request->post('title', '')),
+            'first_name' => trim((string) $request->post('first_name', '')),
+            'last_name' => trim((string) $request->post('last_name', '')),
+            'street' => trim((string) $request->post('street', '')),
+            'zip' => str_replace(' ', '', (string) $request->post('zip', '')),
+            'city' => trim((string) $request->post('city', '')),
+            'phone' => trim((string) $request->post('phone', '')),
+            'email' => trim((string) $request->post('email', '')),
+            'duedate' => $request->post('duedate', ''),
+            'do_not_contact' => $request->post('do_not_contact') ? '1' : '0',
+            'note' => $request->post('note', ''),
+            'ico' => $ownerRow['ico'] ?? '',
+        ];
 
-            $merged = [
-                'type' => $ownerRow['type'],
-                'title' => trim((string) $request->post('title', '')),
-                'first_name' => trim((string) $request->post('first_name', '')),
-                'last_name' => trim((string) $request->post('last_name', '')),
-                'street' => trim((string) $request->post('street', '')),
-                'zip' => str_replace(' ', '', (string) $request->post('zip', '')),
-                'city' => trim((string) $request->post('city', '')),
-                'phone' => trim((string) $request->post('phone', '')),
-                'email' => trim((string) $request->post('email', '')),
-                'duedate' => $request->post('duedate', ''),
-                'do_not_contact' => $request->post('do_not_contact') ? '1' : '0',
-                'note' => $request->post('note', ''),
-                'ico' => $ownerRow['ico'] ?? '',
-            ];
-
-            if ($merged['last_name'] === '') {
-                $errors[] = $ownerRow['type'] === OwnerType::Company->value ? 'Vyplňte název firmy.' : 'Vyplňte příjmení.';
-            }
-            if ($merged['email'] !== '' && !filter_var($merged['email'], FILTER_VALIDATE_EMAIL)) {
-                $errors[] = 'E-mail nemá platný formát.';
-            }
-            if ($merged['zip'] !== '' && !preg_match('/^\d{5}$/', $merged['zip'])) {
-                $errors[] = 'PSČ musí mít 5 číslic.';
-            }
-            if ($merged['duedate'] !== '' && !strtotime((string) $merged['duedate'])) {
-                $errors[] = 'Termín oslovení není platné datum.';
-            }
-
-            if ($errors === []) {
-                $in = array_merge($merged, ['id' => $id]);
-                if ($this->db->update($in, 'owners', 'id')) {
-                    Flash::set('Údaje vlastníka byly uloženy.');
-                    AppLog::write('owners.log', $request->sessionUser($this->settings::APP_USER) . ' upravil vlastníka ' . $id);
-                } else {
-                    Flash::set('Uložení se nezdařilo.', FlashLevel::Error);
-                }
-
-                return new RedirectResponse('index.php?url=owners/detail&id=' . $id);
-            }
-
-            $ownerRow = array_merge($ownerRow, $merged);
+        if ($merged['last_name'] === '') {
+            $errors[] = $ownerRow['type'] === OwnerType::Company->value ? 'Vyplňte název firmy.' : 'Vyplňte příjmení.';
+        }
+        if ($merged['email'] !== '' && !filter_var($merged['email'], FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'E-mail nemá platný formát.';
+        }
+        if ($merged['zip'] !== '' && !preg_match('/^\d{5}$/', $merged['zip'])) {
+            $errors[] = 'PSČ musí mít 5 číslic.';
+        }
+        if ($merged['duedate'] !== '' && !strtotime((string) $merged['duedate'])) {
+            $errors[] = 'Termín oslovení není platné datum.';
         }
 
+        if ($errors === []) {
+            $in = array_merge($merged, ['id' => $id]);
+            if ($this->db->update($in, 'owners', 'id')) {
+                Flash::set('Údaje vlastníka byly uloženy.');
+                AppLog::write('owners.log', $request->sessionUser($this->settings::APP_USER) . ' upravil vlastníka ' . $id);
+            } else {
+                Flash::set('Uložení se nezdařilo.', FlashLevel::Error);
+            }
+
+            return new RedirectResponse(Http::to('/owners/' . $id));
+        }
+
+        $ownerRow = array_merge($ownerRow, $merged);
         $form = OwnerEditForm::fromRow($ownerRow, $id, $errors);
 
         return new HtmlResponse(
@@ -227,7 +234,7 @@ final class OwnersController
         );
     }
 
-    private function export(Request $request): StreamResponse
+    public function export(Request $request): StreamResponse
     {
         $builder = new OwnersListBuilder($this->db, $this->owners, $request, $this->settings);
         $section = $builder->build(null, true);
@@ -322,6 +329,6 @@ final class OwnersController
 
         Flash::set('Neplatný bezpečnostní token. Zkuste to prosím znovu.', FlashLevel::Error);
 
-        return new RedirectResponse('index.php?url=owners/detail&id=' . $ownerId);
+        return new RedirectResponse(Http::to('/owners/' . $ownerId));
     }
 }

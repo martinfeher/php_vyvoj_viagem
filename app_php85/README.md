@@ -21,10 +21,24 @@ docker compose up -d
 ```bash
 cp .env.example .env   # volitelné; Docker předává proměnné prostředí přímo
 composer install
-php -S localhost:8085 -t public
+php -S localhost:8085 -t public public/router.php
 ```
 
 Požadavky: PHP 8.5+, MariaDB/MySQL (databáze `legacy_crm`).
+
+## Routování
+
+Všechny routy jsou v [`src/routes.php`](src/routes.php). Aplikace používá čisté URL z `REQUEST_URI` (Apache: [`public/.htaccess`](public/.htaccess)).
+
+Příklady:
+
+- `/` — přehled
+- `/owners` — výpis vlastníků (filtry v query: `?search=…`)
+- `/owners/42` — detail vlastníka
+- `/owners/42/edit` — úprava (POST ukládá formulář)
+- `/ajax/municipalities?q=Lh` — autocomplete obcí (JSON)
+
+Staré odkazy `index.php?url=owners/detail&id=42` se přesměrují (302) na nové cesty.
 
 ## Konfigurace
 
@@ -43,10 +57,6 @@ Proměnné v `.env` (viz `.env.example`):
 - Po změnách ve zdrojových `assets/` zkopírujte soubory do `public/assets/` (nebo je synchronizujte stejným způsobem jako při deployi).
 
 Ověření: `composer test` a `composer phpstan`.
-
-## AJAX
-
-Autocomplete obcí: `index.php?url=ajax/municipalities&q=…`
 
 ## Testy a statická analýza
 

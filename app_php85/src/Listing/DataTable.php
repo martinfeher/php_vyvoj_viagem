@@ -19,6 +19,7 @@ final class DataTable
     public int $limit;
     public string $detailUrl = '';
     public string $exportUrl = '';
+    public string $formAction = '';
     public string $searchValue = '';
     public string $sort = '';
     public string $sortDir = 'asc';
@@ -91,6 +92,11 @@ final class DataTable
     public function setExportUrl(string $url): void
     {
         $this->exportUrl = $url;
+    }
+
+    public function setFormAction(string $path): void
+    {
+        $this->formAction = $path;
     }
 
     public function addSelect(string $item): void
@@ -329,8 +335,8 @@ final class DataTable
 
     private function showFilters(): string
     {
-        $html = '<form method="get" action="index.php" class="filters">';
-        $html .= '<input type="hidden" name="url" value="' . Str::h($this->request->query('url')) . '">';
+        $action = $this->formAction !== '' ? $this->formAction : $this->request->path();
+        $html = '<form method="get" action="' . Str::h($action) . '" class="filters">';
 
         foreach ($this->filters as $f) {
             $html .= '<label>' . Str::h($f['title']) . ' ';
@@ -350,7 +356,7 @@ final class DataTable
         }
 
         $html .= '<button type="submit">Filtrovat</button> ';
-        $html .= '<a href="' . Str::h(Http::urlFor($this->request, ['url' => $this->request->query('url')])) . '" class="reset">zrušit filtr</a>';
+        $html .= '<a href="' . Str::h(Http::urlFor($this->request, [])) . '" class="reset">zrušit filtr</a>';
 
         if ($this->exportUrl !== '') {
             $html .= ' <a href="' . $this->getExportLink() . '" class="button export">Export do CSV</a>';
@@ -375,8 +381,8 @@ final class DataTable
 
     private function getExportLink(): string
     {
-        $params = $this->request->queryAll();
-        unset($params['url'], $params['page'], $params['sort'], $params['dir']);
+        $params = Http::listQueryParams($this->request->queryAll());
+        unset($params['page'], $params['sort'], $params['dir']);
         if ($params === []) {
             return $this->exportUrl;
         }

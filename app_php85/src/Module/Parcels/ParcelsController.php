@@ -13,6 +13,7 @@ use App\Listing\DataTable;
 use App\Listing\FilterMatch;
 use App\Repository\ParcelRepository;
 use App\Support\Format;
+use App\Support\Http;
 use App\Support\Str;
 
 final class ParcelsController
@@ -23,15 +24,12 @@ final class ParcelsController
     ) {
     }
 
-    public function handle(Request $request, string $action): Response
+    public function list(Request $request): Response
     {
-        if ($action !== '') {
-            return new HtmlResponse('Parcely', '<h1>Stránka nenalezena</h1>');
-        }
-
         $landTypes = $this->parcels->distinctLandTypes();
 
         $section = new DataTable($this->db, $request, AppSettings::LIST_LIMIT, 'parcels');
+        $section->setFormAction(Http::to('/parcels'));
         $section->setItemName('parcel');
         $section->setTable('parcels p');
         $section->setTableId('id');
@@ -69,7 +67,7 @@ final class ParcelsController
             $links = [];
             $lv = [];
             foreach ($owners as $o) {
-                $links[] = '<a href="index.php?url=owners/detail&amp;id=' . $o['id'] . '">'
+                $links[] = '<a href="' . Str::h(Http::to('/owners/' . $o['id'])) . '">'
                     . Str::h(Format::ownerName($o)) . '</a> <small>('
                     . Format::share((int) $o['share_num'], (int) $o['share_den']) . ')</small>';
                 $lv[$o['lv_number']] = $o['lv_number'];

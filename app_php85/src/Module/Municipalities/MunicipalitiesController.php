@@ -12,6 +12,8 @@ use App\Infrastructure\PdoDatabase;
 use App\Listing\DataTable;
 use App\Listing\FilterMatch;
 use App\Repository\MunicipalityRepository;
+use App\Support\Http;
+use App\Support\Str;
 
 final class MunicipalitiesController
 {
@@ -21,16 +23,13 @@ final class MunicipalitiesController
     ) {
     }
 
-    public function handle(Request $request, string $action): Response
+    public function list(Request $request): Response
     {
-        if ($action !== '') {
-            return new HtmlResponse('Obce', '<h1>Stránka nenalezena</h1>');
-        }
-
         $districts = $this->municipalities->distinctDistricts();
         $regions = $this->municipalities->distinctRegions();
 
         $section = new DataTable($this->db, $request, AppSettings::LIST_LIMIT, 'municipalities');
+        $section->setFormAction(Http::to('/municipalities'));
         $section->setItemName('obcí');
         $section->setTable('municipalities');
         $section->setTableId('id');
@@ -60,8 +59,8 @@ final class MunicipalitiesController
         });
 
         $section->setRowShowFunction(function (array $r): array {
-            $r['owners_link'] = '<a href="index.php?url=owners&amp;f_municipality='
-                . urlencode((string) $r['name']) . '">vlastníci</a>';
+            $href = Http::to('/owners', ['f_municipality' => (string) $r['name']]);
+            $r['owners_link'] = '<a href="' . Str::h($href) . '">vlastníci</a>';
 
             return $r;
         });

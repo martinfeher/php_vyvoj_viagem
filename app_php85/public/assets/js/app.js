@@ -62,7 +62,7 @@
         xhr.abort();
       }
       xhr = new XMLHttpRequest();
-      xhr.open('GET', 'index.php?url=ajax/municipalities&q=' + encodeURIComponent(q));
+      xhr.open('GET', '/ajax/municipalities?q=' + encodeURIComponent(q));
       xhr.onload = function () {
         if (xhr.status !== 200) {
           return;

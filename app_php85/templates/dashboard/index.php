@@ -1,6 +1,7 @@
 <?php
 
 use App\Support\Format;
+use App\Support\Http;
 use App\Support\Str;
 ?>
 <h1>Přehled</h1>
@@ -27,7 +28,7 @@ use App\Support\Str;
 <?php foreach ($notes as $n) { ?>
     <tr>
       <td><?php echo Format::datetime($n['created_at'] ?? null) ?></td>
-      <td><a href="index.php?url=owners/detail&amp;id=<?php echo (int) $n['owner_id'] ?>"><?php echo Str::h(Format::ownerName($n)) ?></a></td>
+      <td><a href="<?php echo Str::h(Http::to('/owners/' . (int) $n['owner_id'])) ?>"><?php echo Str::h(Format::ownerName($n)) ?></a></td>
       <td><?php echo Str::trimText((string) $n['note'], 120) ?></td>
       <td><?php echo Str::h($n['created_by']) ?></td>
     </tr>
